@@ -24,7 +24,8 @@
 
 #include "HelloWorldScene.h"
 #include "SimpleAudioEngine.h"
-
+#include <algorithm>
+#include <string>
 USING_NS_CC;
 
 Scene* HelloWorld::createScene()
@@ -42,82 +43,79 @@ static void problemLoading(const char* filename)
 // on "init" you need to initialize your instance
 bool HelloWorld::init()
 {
-    //////////////////////////////
-    // 1. super init first
-    if ( !Scene::init() )
+    if (!Scene::init())
     {
         return false;
     }
 
-    auto visibleSize = Director::getInstance()->getVisibleSize();
-    Vec2 origin = Director::getInstance()->getVisibleOrigin();
+    const int rows = 6;
+    const int cols = 7;
+    const char layout[rows][cols + 1] = {
+        "#######",
+        "#ICHPO#",
+        "#.....#",
+        "#..S..#",
+        "#.....#",
+        "#######"
+    };
 
-    /////////////////////////////
-    // 2. add a menu item with "X" image, which is clicked to quit the program
-    //    you may modify it.
+    const auto size = Director::getInstance()->getVisibleSize();
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+    const float tile = 0.88f * (std::min)(size.width / cols, size.height / rows);
+    const float left = origin.x + (size.width - cols * tile) / 2.0f;
+    const float bottom = origin.y + (size.height - rows * tile) / 2.0f;
+    const float gap = tile * 0.025f;
 
-    // add a "close" icon to exit the progress. it's an autorelease object
-    auto closeItem = MenuItemImage::create(
-                                           "CloseNormal.png",
-                                           "CloseSelected.png",
-                                           CC_CALLBACK_1(HelloWorld::menuCloseCallback, this));
+    auto drawing = DrawNode::create();
+    addChild(drawing);
 
-    if (closeItem == nullptr ||
-        closeItem->getContentSize().width <= 0 ||
-        closeItem->getContentSize().height <= 0)
+    for (int row = 0; row < rows; ++row)
     {
-        problemLoading("'CloseNormal.png' and 'CloseSelected.png'");
+        for (int col = 0; col < cols; ++col)
+        {
+            const char cell = layout[row][col];
+            const bool isWall = cell == '#';
+            const bool isFloor = cell == '.' || cell == 'S';
+
+            const float x = left + col * tile;
+            // 网格行号向下增加，Cocos2d-x 的 Y 坐标向上增加。
+            const float y = bottom + (rows - 1 - row) * tile;
+            const Vec2 center(x + tile / 2.0f, y + tile / 2.0f);
+
+            Color4F color(0.97f, 0.78f, 0.49f, 1.0f);
+            if (isWall)
+            {
+                color = Color4F(0.27f, 0.33f, 0.39f, 1.0f);
+            }
+            else if (isFloor)
+            {
+                color = Color4F(0.91f, 0.93f, 0.94f, 1.0f);
+            }
+
+            drawing->drawSolidRect(
+                Vec2(x + gap, y + gap),
+                Vec2(x + tile - gap, y + tile - gap),
+                color);
+
+            if (cell == 'S')
+            {
+                drawing->drawSolidCircle(
+                    center, tile * 0.22f, 0.0f, 24,
+                    Color4F(0.17f, 0.58f, 0.38f, 1.0f));
+            }
+            else if (!isWall && !isFloor)
+            {
+                auto label = Label::createWithSystemFont(
+                    std::string(1, cell), "Arial", tile * 0.33f);
+                label->setTextColor(Color4B(51, 37, 20, 255));
+                label->setPosition(center);
+                addChild(label, 1);
+            }
+        }
     }
-    else
-    {
-        float x = origin.x + visibleSize.width - closeItem->getContentSize().width/2;
-        float y = origin.y + closeItem->getContentSize().height/2;
-        closeItem->setPosition(Vec2(x,y));
-    }
 
-    // create menu, it's an autorelease object
-    auto menu = Menu::create(closeItem, NULL);
-    menu->setPosition(Vec2::ZERO);
-    this->addChild(menu, 1);
-
-    /////////////////////////////
-    // 3. add your codes below...
-
-    // add a label shows "Hello World"
-    // create and initialize a label
-
-    auto label = Label::createWithTTF("Hello World", "fonts/Marker Felt.ttf", 24);
-    if (label == nullptr)
-    {
-        problemLoading("'fonts/Marker Felt.ttf'");
-    }
-    else
-    {
-        // position the label on the center of the screen
-        label->setPosition(Vec2(origin.x + visibleSize.width/2,
-                                origin.y + visibleSize.height - label->getContentSize().height));
-
-        // add the label as a child to this layer
-        this->addChild(label, 1);
-    }
-
-    // add "HelloWorld" splash screen"
-    auto sprite = Sprite::create("HelloWorld.png");
-    if (sprite == nullptr)
-    {
-        problemLoading("'HelloWorld.png'");
-    }
-    else
-    {
-        // position the sprite on the center of the screen
-        sprite->setPosition(Vec2(visibleSize.width/2 + origin.x, visibleSize.height/2 + origin.y));
-
-        // add the sprite as a child to this layer
-        this->addChild(sprite, 0);
-    }
     return true;
 }
-
 
 void HelloWorld::menuCloseCallback(Ref* pSender)
 {
