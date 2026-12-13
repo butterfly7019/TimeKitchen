@@ -1,4 +1,4 @@
-/****************************************************************************
+﻿/****************************************************************************
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
  
  http://www.cocos2d-x.org
@@ -26,6 +26,7 @@
 #include "SimpleAudioEngine.h"
 #include <algorithm>
 #include <string>
+#include <cmath>
 USING_NS_CC;
 
 Scene* HelloWorld::createScene()
@@ -118,7 +119,33 @@ bool HelloWorld::init()
     scoreLabel->setPosition(Vec2(origin.x + size.width / 2.0f,origin.y + size.height - 10.0f));
     addChild(scoreLabel, 1);
 
+    orderLabel_ = Label::createWithSystemFont("测试订单：剩余 20 秒", "Microsoft YaHei", 14);
+    orderLabel_->setAnchorPoint(Vec2(0.0f, 0.5f));
+    orderLabel_->setPosition(Vec2(origin.x + 12.0f,origin.y + size.height - 10.0f));
+    addChild(orderLabel_, 1);
+
+    scheduleUpdate();
+    
     return true;
+}
+
+void HelloWorld::update(float dt)
+{
+    if (orderRemainingSeconds_ <= 0.0f)
+    {
+        return;
+    }
+
+    orderRemainingSeconds_ = (std::max)(0.0f, orderRemainingSeconds_ - dt);
+
+    if (orderRemainingSeconds_ <= 0.0f)
+    {
+        orderLabel_->setString("订单超时");
+        return;
+    }
+
+    const int seconds = static_cast<int>(std::ceil(orderRemainingSeconds_));
+    orderLabel_->setString("测试订单：剩余 " + std::to_string(seconds) + " 秒");
 }
 
 void HelloWorld::menuCloseCallback(Ref* pSender)
