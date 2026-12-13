@@ -115,15 +115,24 @@ bool HelloWorld::init()
         }
     }
 
-    auto scoreLabel = Label::createWithSystemFont("分数：0", "Microsoft YaHei", 14);
-    scoreLabel->setPosition(Vec2(origin.x + size.width / 2.0f,origin.y + size.height - 10.0f));
-    addChild(scoreLabel, 1);
+    scoreLabel_ = Label::createWithSystemFont("分数：" + std::to_string(score_), "Microsoft YaHei", 14);
+    scoreLabel_->setPosition(Vec2(origin.x + size.width / 2.0f,origin.y + size.height - 10.0f));
+    addChild(scoreLabel_, 1);
 
     orderLabel_ = Label::createWithSystemFont("测试订单：剩余 20 秒", "Microsoft YaHei", 14);
     orderLabel_->setAnchorPoint(Vec2(0.0f, 0.5f));
     orderLabel_->setPosition(Vec2(origin.x + 12.0f,origin.y + size.height - 10.0f));
     addChild(orderLabel_, 1);
 
+    auto deliveryText = Label::createWithSystemFont("模拟交付", "Microsoft YaHei", 14);
+    auto deliveryButton = MenuItemLabel::create(deliveryText, [this](Ref*) {
+        deliverTestOrder();
+        });
+
+    auto deliveryMenu = Menu::create(deliveryButton, nullptr);
+    deliveryMenu->setPosition(Vec2(origin.x + size.width / 2.0f,origin.y + 10.0f));
+    addChild(deliveryMenu, 2);
+    
     scheduleUpdate();
     
     return true;
@@ -131,7 +140,7 @@ bool HelloWorld::init()
 
 void HelloWorld::update(float dt)
 {
-    if (orderRemainingSeconds_ <= 0.0f)
+    if (orderState_ != OrderState::Active)
     {
         return;
     }
@@ -140,12 +149,29 @@ void HelloWorld::update(float dt)
 
     if (orderRemainingSeconds_ <= 0.0f)
     {
+        orderState_ = OrderState::Expired;
         orderLabel_->setString("订单超时");
         return;
     }
 
     const int seconds = static_cast<int>(std::ceil(orderRemainingSeconds_));
     orderLabel_->setString("测试订单：剩余 " + std::to_string(seconds) + " 秒");
+}
+
+void HelloWorld::deliverTestOrder()
+{
+    if (orderState_ != OrderState::Active)
+    {
+        return;
+    }
+
+    constexpr int kTestOrderPoints = 10;
+    // 切换为已交付状态，保证同一张订单只结算一次。
+    orderState_ = OrderState::Delivered;
+    score_ += kTestOrderPoints;
+
+    orderLabel_->setString("订单已交付");
+    scoreLabel_->setString("分数：" + std::to_string(score_));
 }
 
 void HelloWorld::menuCloseCallback(Ref* pSender)

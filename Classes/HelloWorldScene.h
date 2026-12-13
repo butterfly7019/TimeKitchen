@@ -1,4 +1,4 @@
-/****************************************************************************
+﻿/****************************************************************************
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
  
  http://www.cocos2d-x.org
@@ -43,8 +43,20 @@ public:
     CREATE_FUNC(HelloWorld);
 
 private:
-    cocos2d::Label* orderLabel_ = nullptr;
+    enum class OrderState
+    {
+        Active,     // 进行中
+        Delivered,  // 已交付
+        Expired     // 已超时
+    };
+
+    void deliverTestOrder();
+
+    OrderState orderState_ = OrderState::Active;
     float orderRemainingSeconds_ = 20.0f;
+    int score_ = 0;
+    cocos2d::Label* orderLabel_ = nullptr;
+    cocos2d::Label* scoreLabel_ = nullptr;
 };
 
 #endif // __HELLOWORLD_SCENE_H__
