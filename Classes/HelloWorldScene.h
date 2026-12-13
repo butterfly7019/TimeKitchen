@@ -51,6 +51,10 @@ private:
     };
 
     void deliverTestOrder();
+    void scheduleNextOrder();
+
+    static constexpr int kOrderCount = 3;
+    int currentOrderNumber_ = 1;
 
     OrderState orderState_ = OrderState::Active;
     float orderRemainingSeconds_ = 20.0f;

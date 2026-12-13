@@ -151,11 +151,15 @@ void HelloWorld::update(float dt)
     {
         orderState_ = OrderState::Expired;
         orderLabel_->setString("订单超时");
+        scheduleNextOrder();
         return;
     }
 
     const int seconds = static_cast<int>(std::ceil(orderRemainingSeconds_));
-    orderLabel_->setString("测试订单：剩余 " + std::to_string(seconds) + " 秒");
+    orderLabel_->setString(
+        "第 " + std::to_string(currentOrderNumber_) + "/" +
+        std::to_string(kOrderCount) + " 单：剩余 " +
+        std::to_string(seconds) + " 秒");
 }
 
 void HelloWorld::deliverTestOrder()
@@ -172,6 +176,22 @@ void HelloWorld::deliverTestOrder()
 
     orderLabel_->setString("订单已交付");
     scoreLabel_->setString("分数：" + std::to_string(score_));
+    scheduleNextOrder();
+}
+
+void HelloWorld::scheduleNextOrder()
+{
+    scheduleOnce([this](float) {
+        if (currentOrderNumber_ == kOrderCount)
+        {
+            orderLabel_->setString("本轮结束");
+            return;
+        }
+
+        ++currentOrderNumber_;
+        orderRemainingSeconds_ = 20.0f;
+        orderState_ = OrderState::Active;
+        }, 1.0f, "next_test_order");
 }
 
 void HelloWorld::menuCloseCallback(Ref* pSender)
