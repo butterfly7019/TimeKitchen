@@ -29,6 +29,12 @@
 #include <cmath>
 USING_NS_CC;
 
+const std::array<HelloWorld::Dish, HelloWorld::kOrderCount> HelloWorld::kTestOrders = {{
+    Dish::TomatoSalad,
+    Dish::VegetableSoup,
+    Dish::FriedEgg
+}};
+
 Scene* HelloWorld::createScene()
 {
     return HelloWorld::create();
@@ -116,26 +122,50 @@ bool HelloWorld::init()
     }
 
     scoreLabel_ = Label::createWithSystemFont("分数：" + std::to_string(score_), "Microsoft YaHei", 14);
-    scoreLabel_->setPosition(Vec2(origin.x + size.width / 2.0f,origin.y + size.height - 10.0f));
+    scoreLabel_->setAnchorPoint(Vec2(1.0f, 0.5f));
+    scoreLabel_->setPosition(Vec2(origin.x + size.width - 12.0f, origin.y + size.height - 10.0f));
     addChild(scoreLabel_, 1);
 
-    orderLabel_ = Label::createWithSystemFont("测试订单：剩余 20 秒", "Microsoft YaHei", 14);
+    orderLabel_ = Label::createWithSystemFont("", "Microsoft YaHei", 14);
     orderLabel_->setAnchorPoint(Vec2(0.0f, 0.5f));
-    orderLabel_->setPosition(Vec2(origin.x + 12.0f,origin.y + size.height - 10.0f));
+    orderLabel_->setPosition(Vec2(origin.x + 12.0f, origin.y + size.height - 10.0f));
     addChild(orderLabel_, 1);
+    refreshOrderLabel();
 
-    auto deliveryText = Label::createWithSystemFont("模拟交付", "Microsoft YaHei", 14);
-    auto deliveryButton = MenuItemLabel::create(deliveryText, [this](Ref*) {
-        deliverTestOrder();
+    auto deliveryMenu = Menu::create();
+    const Dish availableDishes[] = {Dish::TomatoSalad, Dish::VegetableSoup, Dish::FriedEgg};
+    for (Dish dish : availableDishes)
+    {
+        auto deliveryText = Label::createWithSystemFont(
+            std::string("交付") + dishName(dish), "Microsoft YaHei", 14);
+        auto deliveryButton = MenuItemLabel::create(deliveryText, [this, dish](Ref*) {
+            submitDish(dish);
         });
+        deliveryMenu->addChild(deliveryButton);
+    }
 
-    auto deliveryMenu = Menu::create(deliveryButton, nullptr);
-    deliveryMenu->setPosition(Vec2(origin.x + size.width / 2.0f,origin.y + 10.0f));
+    deliveryMenu->alignItemsHorizontallyWithPadding(20.0f);
+    deliveryMenu->setPosition(Vec2(origin.x + size.width / 2.0f, origin.y + 10.0f));
     addChild(deliveryMenu, 2);
-    
+
     scheduleUpdate();
-    
+
     return true;
+}
+
+const char* HelloWorld::dishName(Dish dish)
+{
+    switch (dish)
+    {
+    case Dish::TomatoSalad:
+        return "番茄沙拉";
+    case Dish::VegetableSoup:
+        return "蔬菜汤";
+    case Dish::FriedEgg:
+        return "煎蛋";
+    }
+
+    return "未知菜品";
 }
 
 void HelloWorld::update(float dt)
@@ -155,17 +185,20 @@ void HelloWorld::update(float dt)
         return;
     }
 
-    const int seconds = static_cast<int>(std::ceil(orderRemainingSeconds_));
-    orderLabel_->setString(
-        "第 " + std::to_string(currentOrderNumber_) + "/" +
-        std::to_string(kOrderCount) + " 单：剩余 " +
-        std::to_string(seconds) + " 秒");
+    refreshOrderLabel();
 }
 
-void HelloWorld::deliverTestOrder()
+void HelloWorld::submitDish(Dish dish)
 {
     if (orderState_ != OrderState::Active)
     {
+        return;
+    }
+
+    if (dish != kTestOrders[currentOrderIndex_])
+    {
+        dishMismatch_ = true;
+        refreshOrderLabel();
         return;
     }
 
@@ -179,19 +212,31 @@ void HelloWorld::deliverTestOrder()
     scheduleNextOrder();
 }
 
+void HelloWorld::refreshOrderLabel()
+{
+    const int seconds = static_cast<int>(std::ceil(orderRemainingSeconds_));
+    orderLabel_->setString(
+        "第 " + std::to_string(currentOrderIndex_ + 1) + "/" +
+        std::to_string(kTestOrders.size()) + " 单：" + dishName(kTestOrders[currentOrderIndex_]) +
+        "  剩余 " + std::to_string(seconds) + " 秒" +
+        (dishMismatch_ ? "  菜品不匹配" : ""));
+}
+
 void HelloWorld::scheduleNextOrder()
 {
     scheduleOnce([this](float) {
-        if (currentOrderNumber_ == kOrderCount)
+        if (currentOrderIndex_ + 1 == kTestOrders.size())
         {
             orderLabel_->setString("本轮结束");
             return;
         }
 
-        ++currentOrderNumber_;
-        orderRemainingSeconds_ = 20.0f;
+        ++currentOrderIndex_;
+        orderRemainingSeconds_ = kOrderDurationSeconds;
         orderState_ = OrderState::Active;
-        }, 1.0f, "next_test_order");
+        dishMismatch_ = false;
+        refreshOrderLabel();
+    }, 1.0f, "next_test_order");
 }
 
 void HelloWorld::menuCloseCallback(Ref* pSender)

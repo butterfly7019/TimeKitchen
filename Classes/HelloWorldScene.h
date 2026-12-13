@@ -27,6 +27,9 @@
 
 #include "cocos2d.h"
 
+#include <array>
+#include <cstddef>
+
 class HelloWorld : public cocos2d::Scene
 {
 public:
@@ -50,15 +53,27 @@ private:
         Expired     // 已超时
     };
 
-    void deliverTestOrder();
+    enum class Dish
+    {
+        TomatoSalad,
+        VegetableSoup,
+        FriedEgg
+    };
+
+    static const char* dishName(Dish dish);
+    void submitDish(Dish dish);
+    void refreshOrderLabel();
     void scheduleNextOrder();
 
-    static constexpr int kOrderCount = 3;
-    int currentOrderNumber_ = 1;
+    static constexpr std::size_t kOrderCount = 3;
+    static constexpr float kOrderDurationSeconds = 20.0f;
+    static const std::array<Dish, kOrderCount> kTestOrders;
 
+    std::size_t currentOrderIndex_ = 0;
     OrderState orderState_ = OrderState::Active;
-    float orderRemainingSeconds_ = 20.0f;
+    float orderRemainingSeconds_ = kOrderDurationSeconds;
     int score_ = 0;
+    bool dishMismatch_ = false;
     cocos2d::Label* orderLabel_ = nullptr;
     cocos2d::Label* scoreLabel_ = nullptr;
 };
