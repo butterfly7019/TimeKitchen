@@ -114,6 +114,10 @@ bool HelloWorld::init()
         }
     }
 
+    auto scoreLabel = Label::createWithSystemFont("分数：0", "Microsoft YaHei", 14);
+    scoreLabel->setPosition(Vec2(origin.x + size.width / 2.0f,origin.y + size.height - 10.0f));
+    addChild(scoreLabel, 1);
+
     return true;
 }
 
