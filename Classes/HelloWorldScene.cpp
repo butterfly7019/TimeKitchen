@@ -78,7 +78,7 @@ bool HelloWorld::init()
             const bool isFloor = cell == '.' || cell == 'S';
 
             const float x = left + col * tile;
-            // ç½‘æ ¼è¡Œå·å‘ä¸‹å¢åŠ ï¼ŒCocos2d-x çš„ Y åæ ‡å‘ä¸Šå¢åŠ ã€‚
+            // Íø¸ñĞĞºÅÏòÏÂÔö¼Ó£¬Cocos2d-x µÄ Y ×ø±êÏòÉÏÔö¼Ó¡£
             const float y = bottom + (rows - 1 - row) * tile;
             const Vec2 center(x + tile / 2.0f, y + tile / 2.0f);
 

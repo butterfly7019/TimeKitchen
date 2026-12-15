@@ -1,0 +1,37 @@
+
+#pragma once
+
+#include "WorkStation.h"
+
+class CookingStation : public WorkStation
+{
+private:
+    // 已经加热的时间
+    float elapsedTime;
+
+    // 加热至熟食所需时间
+    float cookingDuration;
+
+    // 熟食后继续加热多久会烧焦
+    float burningDuration;
+
+    // 是否正在加热
+    bool isHeating;
+
+public:
+    // 构造函数
+    CookingStation();
+
+    // 开始加热
+    bool process(IngredientRuleManager& ruleManager) override;
+
+    // 每帧更新加热状态
+    void update(float dt, IngredientRuleManager& ruleManager);
+
+    // 获取当前加热进度
+    float getProgress() const;
+
+    // 判断是否正在加热
+    bool getIsHeating() const;
+};
+

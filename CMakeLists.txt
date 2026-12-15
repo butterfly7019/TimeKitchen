@@ -56,10 +56,26 @@ include_directories(
 list(APPEND GAME_SOURCE
      Classes/AppDelegate.cpp
      Classes/HelloWorldScene.cpp
+     Classes/Ingredient.cpp
+     Classes/IngredientRuleManager.cpp
+     Classes/WorkStation.cpp
+     Classes/ChoppingStation.cpp
+     Classes/CookingStation.cpp
+     Classes/PlatingStation.cpp
+     Classes/Plate.cpp
+     Classes/Recipe.cpp
      )
 list(APPEND GAME_HEADER
      Classes/AppDelegate.h
      Classes/HelloWorldScene.h
+     Classes/Ingredient.h
+     Classes/IngredientRuleManager.h
+     Classes/WorkStation.h
+     Classes/ChoppingStation.h
+     Classes/CookingStation.h
+     Classes/PlatingStation.h
+     Classes/Plate.h
+     Classes/Recipe.h
      )
 
 if(ANDROID)
