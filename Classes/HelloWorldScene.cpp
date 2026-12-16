@@ -21,115 +21,243 @@
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  THE SOFTWARE.
  ****************************************************************************/
-
 #include "HelloWorldScene.h"
-#include "SimpleAudioEngine.h"
 #include <algorithm>
-#include <string>
-USING_NS_CC;
+#include <cmath>
 
-Scene* HelloWorld::createScene()
+using cocos2d::Color4F;
+using cocos2d::Vec2;
+using cocos2d::EventKeyboard;
+using std::to_string;
+
+namespace
 {
-    return HelloWorld::create();
+const Color4F navy(0.06f, 0.12f, 0.20f, 1);
+const Color4F panelColor(0.11f, 0.21f, 0.32f, 1);
+const Color4F mint(0.18f, 0.81f, 0.64f, 1);
+const Color4F orange(1, 0.56f, 0.20f, 1);
+const Color4F red(0.95f, 0.25f, 0.18f, 1);
+
+std::string food(IngredientType type)
+{
+    if (type == IngredientType::vegetable) return "菜";
+    return type == IngredientType::meat ? "肉" : "土豆";
 }
 
-// Print useful error message instead of segfaulting when files are not there.
-static void problemLoading(const char* filename)
+std::string itemName(const Ingredient* item)
 {
-    printf("Error while loading: %s\n", filename);
-    printf("Depending on how you compiled you might have to add 'Resources/' in front of filenames in HelloWorldScene.cpp\n");
+    if (!item) return "空";
+    if (item->getState() == IngredientState::burnt) return "烧焦";
+    std::string prefix = item->getState() == IngredientState::raw ? "生" :
+                         item->getState() == IngredientState::cooked ? "熟" : "已切";
+    return prefix + food(item->getType());
 }
 
-// on "init" you need to initialize your instance
+std::string requirement(const IngredientRequirement& req)
+{
+    std::string method = req.state == IngredientState::chopped ? "切" :
+        req.type == IngredientType::potato ? "切后加热" : "加热";
+    return food(req.type) + "·" + method;
+}
+
+char command(EventKeyboard::KeyCode code)
+{
+    using K = EventKeyboard::KeyCode;
+    switch (code)
+    {
+        case K::KEY_W: return 'W';
+        case K::KEY_A: return 'A';
+        case K::KEY_S: return 'S';
+        case K::KEY_D: return 'D';
+        case K::KEY_E: return 'E';
+        case K::KEY_P: return 'P';
+        case K::KEY_Q: return 'Q';
+        case K::KEY_R: return 'R';
+        case K::KEY_M: return 'M';
+        case K::KEY_1: return '1';
+        case K::KEY_2: return '2';
+        case K::KEY_3: return '3';
+        default: return 0;
+    }
+}
+}
+
+cocos2d::Scene* HelloWorld::createScene() { return HelloWorld::create(); }
+
 bool HelloWorld::init()
 {
-    if (!Scene::init())
-    {
-        return false;
-    }
-
-    const int rows = 6;
-    const int cols = 7;
-    const char layout[rows][cols + 1] = {
-        "#######",
-        "#ICHPO#",
-        "#.....#",
-        "#..S..#",
-        "#.....#",
-        "#######"
-    };
-
-    const auto size = Director::getInstance()->getVisibleSize();
-    const auto origin = Director::getInstance()->getVisibleOrigin();
-    const float tile = 0.88f * (std::min)(size.width / cols, size.height / rows);
-    const float left = origin.x + (size.width - cols * tile) / 2.0f;
-    const float bottom = origin.y + (size.height - rows * tile) / 2.0f;
-    const float gap = tile * 0.025f;
-
-    auto drawing = DrawNode::create();
-    addChild(drawing);
-
-    for (int row = 0; row < rows; ++row)
-    {
-        for (int col = 0; col < cols; ++col)
+    if (!cocos2d::Scene::init()) return false;
+    auto director = cocos2d::Director::getInstance();
+    auto size = director->getVisibleSize();
+    auto origin = director->getVisibleOrigin();
+    float scale = (std::min)(size.width / 480.f, size.height / 320.f);
+    panel = cocos2d::Node::create();
+    panel->setScale(scale);
+    panel->setPosition(origin.x + (size.width-480*scale)/2, origin.y + (size.height-320*scale)/2);
+    addChild(panel);
+    art = cocos2d::DrawNode::create();
+    panel->addChild(art);
+    auto listener = cocos2d::EventListenerKeyboard::create();
+    listener->onKeyPressed = [this](EventKeyboard::KeyCode key, cocos2d::Event*) {
+        char input = command(key);
+        if (input)
         {
-            const char cell = layout[row][col];
-            const bool isWall = cell == '#';
-            const bool isFloor = cell == '.' || cell == 'S';
-
-            const float x = left + col * tile;
-            // �����к��������ӣ�Cocos2d-x �� Y �����������ӡ�
-            const float y = bottom + (rows - 1 - row) * tile;
-            const Vec2 center(x + tile / 2.0f, y + tile / 2.0f);
-
-            Color4F color(0.97f, 0.78f, 0.49f, 1.0f);
-            if (isWall)
-            {
-                color = Color4F(0.27f, 0.33f, 0.39f, 1.0f);
-            }
-            else if (isFloor)
-            {
-                color = Color4F(0.91f, 0.93f, 0.94f, 1.0f);
-            }
-
-            drawing->drawSolidRect(
-                Vec2(x + gap, y + gap),
-                Vec2(x + tile - gap, y + tile - gap),
-                color);
-
-            if (cell == 'S')
-            {
-                drawing->drawSolidCircle(
-                    center, tile * 0.22f, 0.0f, 24,
-                    Color4F(0.17f, 0.58f, 0.38f, 1.0f));
-            }
-            else if (!isWall && !isFloor)
-            {
-                auto label = Label::createWithSystemFont(
-                    std::string(1, cell), "Arial", tile * 0.33f);
-                label->setTextColor(Color4B(51, 37, 20, 255));
-                label->setPosition(center);
-                addChild(label, 1);
-            }
+            game.handleKey(input);
+            refresh();
         }
-    }
-
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, this);
+    scheduleUpdate();
+    refresh();
     return true;
 }
 
-void HelloWorld::menuCloseCallback(Ref* pSender)
+void HelloWorld::update(float dt)
 {
-    //Close the cocos2d-x game scene and quit the application
-    Director::getInstance()->end();
+    if (game.getState() != GameState::playing) return;
+    game.update(dt);
+    // 订单均从整数秒开始，时钟跨秒或加热条变化时刷新。
+    const auto& stove = game.getKitchen().getStove();
+    int progress = static_cast<int>(100 * stove.getProgress());
+    int seconds = static_cast<int>(std::ceil(game.getRemainingTime()));
+    if (game.getState() != GameState::playing || progress != lastProgress || seconds != lastSecond)
+        refresh();
+}
 
-    #if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
-    exit(0);
-#endif
+void HelloWorld::label(const std::string& text, float x, float y, float size, float width)
+{
+    if (text.empty()) return;
+    if (used == labels.size())
+    {
+        auto node = cocos2d::Label::createWithSystemFont(" ", "Microsoft YaHei", 24);
+        panel->addChild(node, 1);
+        labels.push_back(node);
+    }
+    auto node = labels[used++];
+    node->setVisible(true);
+    node->setString(text);
+    node->setPosition(x, y);
+    float w = node->getContentSize().width;
+    node->setScale(w > 0 ? (std::min)(size/24.f, width/w) : size/24.f);
+}
 
-    /*To navigate back to native iOS screen(if present) without quitting the application  ,do not use Director::getInstance()->end() and exit(0) as given above,instead trigger a custom event created in RootViewController.mm as below*/
+void HelloWorld::refresh()
+{
+    for (auto node : labels) node->setVisible(false);
+    used = 0;
+    art->clear();
+    art->drawSolidRect(Vec2(0,0), Vec2(480,320), navy);
+    auto state = game.getState();
+    if (state == GameState::playing)
+    {
+        drawKitchen();
+        return;
+    }
+    art->drawSolidRect(Vec2(42,48),Vec2(438,272),panelColor);
+    art->drawSolidRect(Vec2(42,268),Vec2(438,272),mint);
+    if (state == GameState::menu)
+    {
+        label("限时餐厅",240,210,32,360);
+        label("TIME KITCHEN",240,171,16,360);
+        label("按 E 开始游戏",240,113,18,350);
+        label("WASD 移动    E 交互    Q 丢弃",240,78,13,360);
+    }
+    else if (state == GameState::paused)
+    {
+        label("已暂停",240,212,26,330);
+        label("P 继续     R 重开     M 主菜单",240,156,17,360);
+        label("站在工位下方按 E 操作，取料用 1 / 2 / 3",240,107,14,370);
+        label("加热 5 秒成熟，继续 3 秒烧焦",240,77,14,370);
+    }
+    else
+    {
+        const auto& orders = game.getOrders();
+        label(orders.getScore() >= game.getTarget() ? "达标！" : "未达标",240,226,26,350);
+        label("第 " + to_string(game.getLevel()) + " 关   得分 " + to_string(orders.getScore())
+              + " / " + to_string(game.getTarget()),240,179,19,360);
+        label("完成 " + to_string(orders.getCompletedCount()) + " 单    超时 " +
+              to_string(orders.getExpiredCount()) + " 单",240,143,16,350);
+        label(game.getFeedback(),240,110,12,370);
+        label("R 重新开始     M 主菜单",240,73,15,360);
+    }
+}
 
-    //EventCustom customEndEvent("game_scene_close_event");
-    //_eventDispatcher->dispatchEvent(&customEndEvent);
-
-
+void HelloWorld::drawKitchen()
+{
+    const auto& kitchen = game.getKitchen();
+    const auto& player = kitchen.getPlayer();
+    const auto& stove = kitchen.getStove();
+    const auto& orders = game.getOrders();
+    lastSecond = static_cast<int>(std::ceil(game.getRemainingTime()));
+    lastProgress = static_cast<int>(100 * stove.getProgress());
+    label("第 " + to_string(game.getLevel()) + " 关     剩余 " + to_string(lastSecond) +
+          " 秒     得分 " + to_string(orders.getScore()) + " / " + to_string(game.getTarget()),
+          143,300,15,265);
+    label("当前订单  /  先到先交",376,300,14,181);
+    float top = 280;
+    for (const auto& order : orders.getOrders())
+    {
+        const auto& recipe = order.getRecipe();
+        float time = order.getRemainingTime();
+        art->drawSolidRect(Vec2(284,top-46), Vec2(472,top),panelColor);
+        art->drawSolidRect(Vec2(284,top-46), Vec2(287,top),time <= 10 ? red : mint);
+        label(recipe.getName() + "   +" + to_string(order.getReward()) + " 分     " +
+            to_string(static_cast<int>(std::ceil(time))) + " 秒",378,top-13,13,177);
+        std::string detail;
+        for (const auto& req : recipe.getRequirements())
+        {
+            if (!detail.empty()) detail += " + ";
+            detail += requirement(req);
+        }
+        label(detail,378,top-33,12,177);
+        top -= 50;
+    }
+    const auto& map = game.getLayout();
+    for (int r = 0; r < 6; ++r)
+    {
+        for (int c = 0; c < 7; ++c)
+        {
+            char cell = map[r][c];
+            float x = 28 + c*38.f, y = 264 - r*33.f;
+            bool floor = cell == '.' || cell == 'S';
+            Color4F color = cell == '#' ? panelColor : floor ?
+                Color4F(0.29f,0.41f,0.50f,1) : Color4F(0.57f,0.30f,0.12f,1);
+            art->drawSolidRect(Vec2(x-18,y-15),Vec2(x+18,y+15),color);
+            if (cell == '#' || floor) continue;
+            std::string title, status;
+            if (cell == 'I') { title = "取料"; status = "1 2 3"; }
+            if (cell == 'C') { title = "切配"; status = itemName(kitchen.getBoard().getIngredient()); }
+            if (cell == 'H') { title = "加热"; status = itemName(stove.getIngredient()); }
+            if (cell == 'P')
+            {
+                title = "装盘";
+                status = player.getPlate() ? "无盘" : to_string(kitchen.getPlate().getIngredientCount())+" 份";
+            }
+            if (cell == 'O') { title = "出餐"; status = "E"; }
+            label(title,x,y+7,11,34);
+            label(status,x,y-6,10,34);
+            if (cell == 'H' && stove.getIngredient())
+                art->drawSolidRect(Vec2(x-18,y-15),Vec2(x-18+0.36f*lastProgress,y-12),
+                    stove.getIngredient()->getState() == IngredientState::cooked ? orange : mint);
+            if (player.getRow() == 2 && player.getCol() == c)
+                art->drawSolidRect(Vec2(x-18,y+15),Vec2(x+18,y+17),mint);
+        }
+    }
+    float px = 28+38.f*player.getCol(), py = 264-33.f*player.getRow();
+    art->drawSolidCircle(Vec2(px,py-3),10,0,24,mint);
+    art->drawSolidCircle(Vec2(px,py+2),7,0,24,Color4F(1,0.78f,0.50f,1));
+    for (int n = -1; n <= 1; ++n)
+        art->drawSolidCircle(Vec2(px+5*n,py+9),4,0,16,Color4F(1,1,1,1));
+    for (int n : {-1,1}) art->drawSolidCircle(Vec2(px+3*n,py+2),1,0,8,navy);
+    std::string hand = player.getPlate() ? "餐盘" : itemName(player.getIngredient());
+    const auto& items = kitchen.getPlate().getIngredients();
+    std::string tray;
+    for (std::size_t i = 0; i < items.size() && i < 3; ++i)
+        tray += " " + itemName(items[i].get());
+    if (items.size() > 3) tray += " 等" + to_string(items.size()) + "份";
+    label("手持 " + hand + "    盘中" + (tray.empty() ? " 空" : tray) +
+          "    火候 " + to_string(lastProgress) + "%",240,65,13,464);
+    label(game.getFeedback().empty() ? "工位下方按 E，取料按 1 菜  2 肉  3 土豆" :
+        game.getFeedback(),240,40,13,462);
+    label("WASD 移动    E 操作    Q 丢弃    P 暂停    R 重开    M 菜单",240,15,12,465);
 }

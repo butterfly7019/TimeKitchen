@@ -7,31 +7,33 @@
 #include "Ingredient.h"
 #include "Plate.h"
 
-// µ¥¸öÊ³²ÄµÄÅä·½ÒªÇó
+// å•ä¸ªé£Ÿæçš„é…æ–¹è¦æ±‚
 struct IngredientRequirement
 {
     IngredientType type;
     IngredientState state;
 };
 
-// ²ËÆ×Àà
+// èœè°±ç±»
 class Recipe
 {
 private:
-    // ²ËÆ×Ãû³Æ
+    // èœè°±åç§°
     std::string recipeName;
 
-    // ²ËÆ×ËùĞèµÄÊ³²Ä
+    // èœè°±æ‰€éœ€çš„é£Ÿæ
     std::vector<IngredientRequirement> requirements;
 
 public:
-    // ¹¹Ôìº¯Êı
+    // æ„é€ å‡½æ•°
     Recipe(const std::string& name,
         const std::vector<IngredientRequirement>& requirements);
 
-    // »ñÈ¡²ËÆ×Ãû³Æ
+    // è·å–èœè°±åç§°
     std::string getName() const;
+    const std::vector<IngredientRequirement>& getRequirements() const { return requirements; }
 
-    // ÅĞ¶Ï²ÍÅÌÊÇ·ñ·ûºÏ²ËÆ×
+    // åˆ¤æ–­é¤ç›˜æ˜¯å¦ç¬¦åˆèœè°±
     bool matches(const Plate& plate) const;
 };
+

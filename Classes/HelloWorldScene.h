@@ -21,24 +21,27 @@
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  THE SOFTWARE.
  ****************************************************************************/
-
-#ifndef __HELLOWORLD_SCENE_H__
-#define __HELLOWORLD_SCENE_H__
-
+#pragma once
 #include "cocos2d.h"
+#include "GameManager.h"
 
 class HelloWorld : public cocos2d::Scene
 {
 public:
     static cocos2d::Scene* createScene();
-
-    virtual bool init();
-    
-    // a selector callback
-    void menuCloseCallback(cocos2d::Ref* pSender);
-    
-    // implement the "static create()" method manually
+    bool init() override;
+    void update(float dt) override;
     CREATE_FUNC(HelloWorld);
-};
 
-#endif // __HELLOWORLD_SCENE_H__
+private:
+    GameManager game;
+    cocos2d::Node* panel = nullptr;
+    cocos2d::DrawNode* art = nullptr;
+    std::vector<cocos2d::Label*> labels;
+    std::size_t used = 0;
+    int lastSecond = -1;
+    int lastProgress = -1;
+    void refresh();
+    void drawKitchen();
+    void label(const std::string& text, float x, float y, float size, float width);
+};

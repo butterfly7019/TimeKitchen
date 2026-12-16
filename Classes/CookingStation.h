@@ -6,32 +6,34 @@
 class CookingStation : public WorkStation
 {
 private:
-    // ÒÑ¾­¼ÓÈÈµÄÊ±¼ä
+    // å·²ç»åŠ çƒ­çš„æ—¶é—´
     float elapsedTime;
 
-    // ¼ÓÈÈÖÁÊìÊ³ËùĞèÊ±¼ä
+    // åŠ çƒ­è‡³ç†Ÿé£Ÿæ‰€éœ€æ—¶é—´
     float cookingDuration;
 
-    // ÊìÊ³ºó¼ÌĞø¼ÓÈÈ¶à¾Ã»áÉÕ½¹
+    // ç†Ÿé£Ÿåç»§ç»­åŠ çƒ­å¤šä¹…ä¼šçƒ§ç„¦
     float burningDuration;
 
-    // ÊÇ·ñÕıÔÚ¼ÓÈÈ
+    // æ˜¯å¦æ­£åœ¨åŠ çƒ­
     bool isHeating;
 
 public:
-    // ¹¹Ôìº¯Êı
+    // æ„é€ å‡½æ•°
     CookingStation();
+    std::unique_ptr<Ingredient> takeIngredient() override;
 
-    // ¿ªÊ¼¼ÓÈÈ
+    // å¼€å§‹åŠ çƒ­
     bool process(IngredientRuleManager& ruleManager) override;
 
-    // Ã¿Ö¡¸üĞÂ¼ÓÈÈ×´Ì¬
+    // æ¯å¸§æ›´æ–°åŠ çƒ­çŠ¶æ€
     void update(float dt, IngredientRuleManager& ruleManager);
 
-    // »ñÈ¡µ±Ç°¼ÓÈÈ½ø¶È
+    // è·å–å½“å‰åŠ çƒ­è¿›åº¦
     float getProgress() const;
 
-    // ÅĞ¶ÏÊÇ·ñÕıÔÚ¼ÓÈÈ
+    // åˆ¤æ–­æ˜¯å¦æ­£åœ¨åŠ çƒ­
     bool getIsHeating() const;
 };
+
 

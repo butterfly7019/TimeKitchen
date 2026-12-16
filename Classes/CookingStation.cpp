@@ -1,7 +1,7 @@
 
 #include "CookingStation.h"
 
-// ¹¹Ôìº¯Êı
+// æ„é€ å‡½æ•°
 CookingStation::CookingStation()
     : WorkStation("Cooking Station"),
     elapsedTime(0.0f),
@@ -11,40 +11,40 @@ CookingStation::CookingStation()
 {
 }
 
-// ¿ªÊ¼¼ÓÈÈ
+// å¼€å§‹åŠ çƒ­
 bool CookingStation::process(IngredientRuleManager& ruleManager)
 {
-    // ¹¤Î»Ã»ÓĞÊ³²Ä
+    // å·¥ä½æ²¡æœ‰é£Ÿæ
     if (isEmpty())
     {
         return false;
     }
 
-    // ÒÑ¾­ÔÚ¼ÓÈÈ£¬²»ÖØ¸´Æô¶¯
+    // å·²ç»åœ¨åŠ çƒ­ï¼Œä¸é‡å¤å¯åŠ¨
     if (isHeating)
     {
         return false;
     }
 
-    // ¼ì²éÊ³²ÄÄÜ·ñ¼ÓÈÈ
+    // æ£€æŸ¥é£Ÿæèƒ½å¦åŠ çƒ­
     if (!ruleManager.canCook(*ingredient))
     {
         return false;
     }
 
-    // ¿ªÊ¼¼ÓÈÈ
+    // å¼€å§‹åŠ çƒ­
     elapsedTime = 0.0f;
     isHeating = true;
 
     return true;
 }
 
-// Ã¿Ö¡¸üĞÂ¼ÓÈÈ×´Ì¬
+// æ¯å¸§æ›´æ–°åŠ çƒ­çŠ¶æ€
 void CookingStation::update(
     float dt,
     IngredientRuleManager& ruleManager)
 {
-    // Ã»ÓĞÊ³²ÄÊ±£¬Í£Ö¹¼ÓÈÈ²¢ÖØÖÃ¼ÆÊ±
+    // æ²¡æœ‰é£Ÿææ—¶ï¼Œåœæ­¢åŠ çƒ­å¹¶é‡ç½®è®¡æ—¶
     if (isEmpty())
     {
         elapsedTime = 0.0f;
@@ -52,16 +52,17 @@ void CookingStation::update(
         return;
     }
 
-    // µ±Ç°Ã»ÓĞÆô¶¯¼ÓÈÈ
+    // å½“å‰æ²¡æœ‰å¯åŠ¨åŠ çƒ­
     if (!isHeating)
     {
         return;
     }
 
-    // ÀÛ¼Æ¼ÓÈÈÊ±¼ä
+    // ç´¯è®¡åŠ çƒ­æ—¶é—´
+    if (dt <= 0) return;
     elapsedTime += dt;
 
-    // ´ïµ½ÊìÊ³Ê±¼ä
+    // è¾¾åˆ°ç†Ÿé£Ÿæ—¶é—´
     if (elapsedTime >= cookingDuration &&
         ingredient->getState() != IngredientState::cooked &&
         ingredient->getState() != IngredientState::burnt)
@@ -69,7 +70,7 @@ void CookingStation::update(
         ruleManager.cook(*ingredient);
     }
 
-    // ÊìÊ³ºó¼ÌĞø¼ÓÈÈ£¬´ïµ½ÉÕ½¹Ê±¼ä
+    // ç†Ÿé£Ÿåç»§ç»­åŠ çƒ­ï¼Œè¾¾åˆ°çƒ§ç„¦æ—¶é—´
     if (elapsedTime >= cookingDuration + burningDuration &&
         ingredient->getState() == IngredientState::cooked)
     {
@@ -78,7 +79,7 @@ void CookingStation::update(
     }
 }
 
-// »ñÈ¡¼ÓÈÈ½ø¶È
+// è·å–åŠ çƒ­è¿›åº¦
 float CookingStation::getProgress() const
 {
     if (!isHeating)
@@ -96,8 +97,17 @@ float CookingStation::getProgress() const
     return progress;
 }
 
-// ÅĞ¶ÏÊÇ·ñÕıÔÚ¼ÓÈÈ
+// åˆ¤æ–­æ˜¯å¦æ­£åœ¨åŠ çƒ­
 bool CookingStation::getIsHeating() const
 {
     return isHeating;
+}
+
+// é€šè¿‡ WorkStation& å–èµ°é£Ÿæä¹Ÿä¼šèµ°è¿™é‡Œï¼Œä¸èƒ½ç­‰ä¸‹ä¸€å¸§æ‰æ¸…é›¶ã€‚
+std::unique_ptr<Ingredient> CookingStation::takeIngredient()
+{
+    auto item = WorkStation::takeIngredient();
+    elapsedTime = 0.0f;
+    isHeating = false;
+    return item;
 }

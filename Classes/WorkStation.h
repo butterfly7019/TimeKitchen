@@ -10,35 +10,36 @@
 class WorkStation
 {
 protected:
-    // ¹¤Î»ÖĞ´æ·ÅµÄÊ³²Ä
-    // nullptr ±íÊ¾¹¤Î»µ±Ç°Îª¿Õ
+    // å·¥ä½ä¸­å­˜æ”¾çš„é£Ÿæ
+    // nullptr è¡¨ç¤ºå·¥ä½å½“å‰ä¸ºç©º
     std::unique_ptr<Ingredient> ingredient;
 
-    // ¹¤Î»Ãû³Æ
+    // å·¥ä½åç§°
     std::string stationName;
 
 public:
-    // ¹¹Ôìº¯Êı
+    // æ„é€ å‡½æ•°
     WorkStation(const std::string& name);
 
-    // ĞéÎö¹¹º¯Êı
+    // è™šææ„å‡½æ•°
     virtual ~WorkStation();
 
-    // ÅĞ¶Ï¹¤Î»ÊÇ·ñÎª¿Õ
+    // åˆ¤æ–­å·¥ä½æ˜¯å¦ä¸ºç©º
     bool isEmpty() const;
 
-    // ½«Ê³²Ä·ÅÈë¹¤Î»
+    // å°†é£Ÿææ”¾å…¥å·¥ä½
     bool putIngredient(std::unique_ptr<Ingredient>& newIngredient);
 
-    // ´Ó¹¤Î»È¡³öÊ³²Ä
-    std::unique_ptr<Ingredient> takeIngredient();
+    // ä»å·¥ä½å–å‡ºé£Ÿæ
+    virtual std::unique_ptr<Ingredient> takeIngredient();
 
-    // »ñÈ¡¹¤Î»ÖĞµÄÊ³²Ä
+    // è·å–å·¥ä½ä¸­çš„é£Ÿæ
     const Ingredient* getIngredient() const;
 
-    // »ñÈ¡¹¤Î»Ãû³Æ
+    // è·å–å·¥ä½åç§°
     std::string getName() const;
 
-    // Ö´ĞĞ¹¤Î»¼Ó¹¤£¬ÓÉÅÉÉúÀàÊµÏÖ
+    // æ‰§è¡Œå·¥ä½åŠ å·¥ï¼Œç”±æ´¾ç”Ÿç±»å®ç°
     virtual bool process(IngredientRuleManager& ruleManager) = 0;
 };
+
