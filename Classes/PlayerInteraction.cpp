@@ -96,6 +96,10 @@ std::string PlayerInteraction::act(char key, const std::vector<std::string>& lay
         return "出餐成功，空盘已归位";
     }
     player.takePlate(tray);
+    if (result == DeliveryResult::expired)
+    {
+        return "订单已超时，餐盘已保留";
+    }
     if (result == DeliveryResult::emptyPlate) return "空盘不能交付";
     if (result == DeliveryResult::noOrder) return "没有有效订单";
     if (result == DeliveryResult::burnt) return "烧焦菜品不得分";

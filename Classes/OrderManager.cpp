@@ -1,4 +1,6 @@
-#include "OrderManager.h"
+﻿#include "OrderManager.h"
+
+#include <algorithm>
 
 bool OrderManager::addOrder(const Order& order)
 {
@@ -20,6 +22,7 @@ void OrderManager::update(float dt)
         it->update(dt);
         if (it->isExpired())
         {
+            expiredRecipes.push_back(it->getRecipe());
             ++expiredCount;
             it = orders.erase(it);
         }
@@ -54,5 +57,14 @@ bool OrderManager::completeOrder(Plate& plate)
 void OrderManager::reset()
 {
     orders.clear();
+    expiredRecipes.clear();
     score = completedCount = expiredCount = 0;
+}
+
+bool OrderManager::matchesExpiredOrder(const Plate& plate) const
+{
+    return std::any_of(expiredRecipes.begin(), expiredRecipes.end(),
+        [&plate](const Recipe& recipe) {
+            return recipe.matches(plate);
+        });
 }
