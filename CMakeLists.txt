@@ -69,6 +69,8 @@ list(APPEND GAME_SOURCE
      Classes/DeliveryStation.cpp
      Classes/IngredientSource.cpp
      Classes/Player.cpp
+     Classes/GameManager.cpp
+     Classes/PlayerInteraction.cpp
      )
 list(APPEND GAME_HEADER
      Classes/AppDelegate.h
@@ -86,6 +88,8 @@ list(APPEND GAME_HEADER
      Classes/DeliveryStation.h
      Classes/IngredientSource.h
      Classes/Player.h
+     Classes/GameManager.h
+     Classes/PlayerInteraction.h
      )
 
 if(ANDROID)
@@ -140,6 +144,10 @@ elseif(APPLE)
     list(APPEND GAME_SOURCE ${common_res_files})
 endif()
 
+if(MSVC)
+    set_source_files_properties(Classes/HelloWorldScene.cpp Classes/GameManager.cpp Classes/PlayerInteraction.cpp PROPERTIES COMPILE_FLAGS "/utf-8")
+endif()
+
 # mark app complie info and libs info
 set(APP_SRC
     ${GAME_SOURCE}
@@ -168,3 +176,4 @@ endif()
 if(LINUX OR WINDOWS)
     cocos_copy_target_res(${APP_NAME} COPY_TO ${APP_RES_DIR} FOLDERS ${GAME_RES_FOLDER})
 endif()
+
