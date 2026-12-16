@@ -64,6 +64,11 @@ list(APPEND GAME_SOURCE
      Classes/PlatingStation.cpp
      Classes/Plate.cpp
      Classes/Recipe.cpp
+     Classes/Order.cpp
+     Classes/OrderManager.cpp
+     Classes/DeliveryStation.cpp
+     Classes/IngredientSource.cpp
+     Classes/Player.cpp
      )
 list(APPEND GAME_HEADER
      Classes/AppDelegate.h
@@ -76,6 +81,11 @@ list(APPEND GAME_HEADER
      Classes/PlatingStation.h
      Classes/Plate.h
      Classes/Recipe.h
+     Classes/Order.h
+     Classes/OrderManager.h
+     Classes/DeliveryStation.h
+     Classes/IngredientSource.h
+     Classes/Player.h
      )
 
 if(ANDROID)
