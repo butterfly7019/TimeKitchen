@@ -1,4 +1,4 @@
-#include "PlayerInteraction.h"
+﻿#include "PlayerInteraction.h"
 #include <utility>
 
 std::string PlayerInteraction::processAt(WorkStation& station, bool heating)
@@ -18,6 +18,32 @@ std::string PlayerInteraction::processAt(WorkStation& station, bool heating)
     return heating ? "只能加热生肉或切好的土豆" : "只能切生蔬菜或生土豆";
 }
 
+StationTarget PlayerInteraction::findAdjacentStation(
+    const std::vector<std::string>& layout) const
+{
+    // 相邻工位不止一个时，按上、右、下、左的顺序选取。
+    constexpr int offsets[][2] = {{-1, 0}, {0, 1}, {1, 0}, {0, -1}};
+    for (const auto& offset : offsets)
+    {
+        const int row = player.getRow() + offset[0];
+        const int col = player.getCol() + offset[1];
+        if (row < 0 || row >= static_cast<int>(layout.size()) ||
+            col < 0 || col >= static_cast<int>(layout[row].size()))
+        {
+            continue;
+        }
+
+        const char tile = layout[row][col];
+        if (tile == 'I' || tile == 'C' || tile == 'H' ||
+            tile == 'P' || tile == 'O')
+        {
+            return {row, col, tile};
+        }
+    }
+
+    return {-1, -1, '\0'};
+}
+
 std::string PlayerInteraction::act(char key, const std::vector<std::string>& layout,
                                    OrderManager& orders)
 {
@@ -30,9 +56,11 @@ std::string PlayerInteraction::act(char key, const std::vector<std::string>& lay
     int dc = (key == 'D') - (key == 'A');
     if (dr || dc)
         return player.move(dr, dc, layout) ? "" : "前方不可通行";
-    // 两张地图的工位均在第 1 行，玩家站在其正下方。
-    if (player.getRow() != 2) return "请站在工位正下方";
-    char cell = layout.at(1).at(player.getCol());
+    const char cell = findAdjacentStation(layout).tile;
+    if (cell == '\0')
+    {
+        return "请先靠近工位";
+    }
     if (key >= '1' && key <= '3')
     {
         if (cell != 'I') return "请先到取料台";

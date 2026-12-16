@@ -1,22 +1,107 @@
-#include "GameManager.h"
+﻿#include "GameManager.h"
 #include <algorithm>
+#include <string>
+#include <vector>
+
+#include "Recipe.h"
+
+namespace
+{
+    struct OrderConfig
+    {
+        Recipe recipe;
+        float timeoutSeconds;
+        int reward;
+    };
+
+    struct LevelConfig
+    {
+        float timeLimitSeconds;
+        int targetScore;
+        std::vector<std::string> layout;
+        std::vector<OrderConfig> orders;
+    };
+
+    using Type = IngredientType;
+    using State = IngredientState;
+
+    const LevelConfig kFirstLevel{
+        180.0f,
+        30,
+        {
+            "#######",
+            "#ICHPO#",
+            "#.....#",
+            "#..S..#",
+            "#.....#",
+            "#######",
+        },
+        {
+            {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 90.0f, 10},
+            {Recipe("肉排", {{Type::meat, State::cooked}}), 120.0f, 20},
+            {Recipe("拼盘", {{Type::potato, State::cooked},
+                             {Type::vegetable, State::chopped}}), 180.0f, 30},
+        },
+    };
+
+    bool findSpawn(const std::vector<std::string>& grid, int& row, int& col)
+    {
+        if (grid.empty() || grid.front().empty())
+        {
+            return false;
+        }
+
+        bool found = false;
+        for (int r = 0; r < static_cast<int>(grid.size()); ++r)
+        {
+            if (grid[r].size() != grid.front().size())
+            {
+                return false;
+            }
+
+            for (int c = 0; c < static_cast<int>(grid[r].size()); ++c)
+            {
+                if (grid[r][c] != 'S')
+                {
+                    continue;
+                }
+                if (found)
+                {
+                    return false;
+                }
+
+                row = r;
+                col = c;
+                found = true;
+            }
+        }
+        return found;
+    }
+}  // namespace
 
 void GameManager::start()
 {
-    target = 30;
-    remaining = 180.0f;
-    layout = {"#######", "#ICHPO#", "#.....#", "#..S..#", "#.....#", "#######"};
-    kitchen.reset(new PlayerInteraction);
+    int spawnRow = 0;
+    int spawnCol = 0;
+    if (!findSpawn(kFirstLevel.layout, spawnRow, spawnCol))
+    {
+        state = GameState::menu;
+        feedback = "地图必须为矩形，并且有且只有一个出生点 S";
+        return;
+    }
+
+    target = kFirstLevel.targetScore;
+    remaining = kFirstLevel.timeLimitSeconds;
+    layout = kFirstLevel.layout;
+    kitchen.reset(new PlayerInteraction(spawnRow, spawnCol));
+
     orders.reset();
-    using T = IngredientType;
-    using S = IngredientState;
-    Recipe salad("沙拉", {{T::vegetable, S::chopped}});
-    Recipe steak("肉排", {{T::meat, S::cooked}});
-    Recipe combo("拼盘", {{T::potato, S::cooked}, {T::vegetable, S::chopped}});
-    orders.addOrder(Order(salad, 90, 10));
-    orders.addOrder(Order(steak, 120, 20));
-    orders.addOrder(Order(combo, remaining, 30));
-    feedback = "站在工位下方，取料按 1 菜  2 肉  3 土豆";
+    for (const auto& config : kFirstLevel.orders)
+    {
+        orders.addOrder(Order(config.recipe, config.timeoutSeconds, config.reward));
+    }
+
+    feedback = "先试做沙拉：取蔬菜、切配、装盘、出餐";
     state = GameState::playing;
 }
 
@@ -24,6 +109,7 @@ void GameManager::handleKey(char key)
 {
     if (key == 'M')
     {
+        feedback.clear();
         state = GameState::menu;
         return;
     }

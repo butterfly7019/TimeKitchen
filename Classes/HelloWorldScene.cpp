@@ -1,4 +1,4 @@
-/****************************************************************************
+﻿/****************************************************************************
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
  
  http://www.cocos2d-x.org
@@ -58,6 +58,19 @@ std::string requirement(const IngredientRequirement& req)
     std::string method = req.state == IngredientState::chopped ? "切" :
         req.type == IngredientType::potato ? "切后加热" : "加热";
     return food(req.type) + "·" + method;
+}
+
+const char* stationHint(char tile)
+{
+    switch (tile)
+    {
+        case 'I': return "取料台 · 1 蔬菜  2 肉  3 土豆";
+        case 'C': return "切配台 · E 放入食材或取回";
+        case 'H': return "加热台 · E 放入或取回，注意进度";
+        case 'P': return "装盘台 · E 装盘，空手按 E 端盘";
+        case 'O': return "出餐台 · 端着餐盘按 E 交付";
+    }
+    return "靠近工位后按提示操作";
 }
 
 char command(EventKeyboard::KeyCode code)
@@ -161,12 +174,13 @@ void HelloWorld::refresh()
         label("TIME KITCHEN",240,171,16,360);
         label("按 E 开始游戏",240,113,18,350);
         label("WASD 移动    E 交互    Q 丢弃",240,78,13,360);
+        label(game.getFeedback(), 240, 58, 11, 360);
     }
     else if (state == GameState::paused)
     {
         label("已暂停",240,212,26,330);
         label("P 继续     R 重开     M 主菜单",240,156,17,360);
-        label("站在工位下方按 E 操作，取料用 1 / 2 / 3",240,107,14,370);
+        label("靠近工位按 E 操作，取料用 1 / 2 / 3", 240, 107, 14, 370);
         label("加热 5 秒成熟，继续 3 秒烧焦",240,77,14,370);
     }
     else
@@ -213,9 +227,11 @@ void HelloWorld::drawKitchen()
         top -= 50;
     }
     const auto& map = game.getLayout();
-    for (int r = 0; r < 6; ++r)
+    const StationTarget station = kitchen.findAdjacentStation(map);
+
+    for (int r = 0; r < static_cast<int>(map.size()); ++r)
     {
-        for (int c = 0; c < 7; ++c)
+        for (int c = 0; c < static_cast<int>(map[r].size()); ++c)
         {
             char cell = map[r][c];
             float x = 28 + c*38.f, y = 264 - r*33.f;
@@ -239,8 +255,10 @@ void HelloWorld::drawKitchen()
             if (cell == 'H' && stove.getIngredient())
                 art->drawSolidRect(Vec2(x-18,y-15),Vec2(x-18+0.36f*lastProgress,y-12),
                     stove.getIngredient()->getState() == IngredientState::cooked ? orange : mint);
-            if (player.getRow() == 2 && player.getCol() == c)
+            if (station.row == r && station.col == c)
+            {
                 art->drawSolidRect(Vec2(x-18,y+15),Vec2(x+18,y+17),mint);
+            }
         }
     }
     float px = 28+38.f*player.getCol(), py = 264-33.f*player.getRow();
@@ -257,7 +275,7 @@ void HelloWorld::drawKitchen()
     if (items.size() > 3) tray += " 等" + to_string(items.size()) + "份";
     label("手持 " + hand + "    盘中" + (tray.empty() ? " 空" : tray) +
           "    火候 " + to_string(lastProgress) + "%",240,65,13,464);
-    label(game.getFeedback().empty() ? "工位下方按 E，取料按 1 菜  2 肉  3 土豆" :
-        game.getFeedback(),240,40,13,462);
+    label(game.getFeedback(), 240, 79, 11, 462);
+    label(stationHint(station.tile), 240, 40, 13, 462);
     label("WASD 移动    E 操作    Q 丢弃    P 暂停    R 重开    M 菜单",240,15,12,465);
 }
