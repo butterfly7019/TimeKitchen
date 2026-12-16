@@ -60,6 +60,24 @@ std::string requirement(const IngredientRequirement& req)
     return food(req.type) + "·" + method;
 }
 
+const char* stoveStatus(const CookingStation& stove, int secondsUntilBurn)
+{
+    const auto* item = stove.getIngredient();
+    if (!item)
+    {
+        return "空炉";
+    }
+    if (item->getState() == IngredientState::burnt)
+    {
+        return "烧焦";
+    }
+    if (item->getState() == IngredientState::cooked)
+    {
+        return secondsUntilBurn <= 1 ? "将焦" : "可取出";
+    }
+    return "加热中";
+}
+
 const char* stationHint(char tile)
 {
     switch (tile)
@@ -127,14 +145,22 @@ bool HelloWorld::init()
 
 void HelloWorld::update(float dt)
 {
-    if (game.getState() != GameState::playing) return;
+    if (game.getState() != GameState::playing)
+    {
+        return;
+    }
     game.update(dt);
-    // 订单均从整数秒开始，时钟跨秒或加热条变化时刷新。
+
     const auto& stove = game.getKitchen().getStove();
-    int progress = static_cast<int>(100 * stove.getProgress());
-    int seconds = static_cast<int>(std::ceil(game.getRemainingTime()));
-    if (game.getState() != GameState::playing || progress != lastProgress || seconds != lastSecond)
+    const int progress = static_cast<int>(100 * stove.getProgress());
+    const int seconds = static_cast<int>(std::ceil(game.getRemainingTime()));
+    const int burnSeconds = static_cast<int>(std::ceil(stove.getTimeUntilBurn()));
+
+    if (game.getState() != GameState::playing || progress != lastProgress ||
+        seconds != lastSecond || burnSeconds != lastBurnSeconds)
+    {
         refresh();
+    }
 }
 
 void HelloWorld::label(const std::string& text, float x, float y, float size, float width)
@@ -204,6 +230,7 @@ void HelloWorld::drawKitchen()
     const auto& orders = game.getOrders();
     lastSecond = static_cast<int>(std::ceil(game.getRemainingTime()));
     lastProgress = static_cast<int>(100 * stove.getProgress());
+    lastBurnSeconds = static_cast<int>(std::ceil(stove.getTimeUntilBurn()));
     label("第 " + to_string(game.getLevel()) + " 关     剩余 " + to_string(lastSecond) +
           " 秒     得分 " + to_string(orders.getScore()) + " / " + to_string(game.getTarget()),
           143,300,15,265);
@@ -241,15 +268,31 @@ void HelloWorld::drawKitchen()
             art->drawSolidRect(Vec2(x-18,y-15),Vec2(x+18,y+15),color);
             if (cell == '#' || floor) continue;
             std::string title, status;
-            if (cell == 'I') { title = "取料"; status = "1 2 3"; }
-            if (cell == 'C') { title = "切配"; status = itemName(kitchen.getBoard().getIngredient()); }
-            if (cell == 'H') { title = "加热"; status = itemName(stove.getIngredient()); }
+            if (cell == 'I')
+            {
+                title = "取料";
+                status = "1 2 3";
+            }
+            if (cell == 'C')
+            {
+                title = "切配";
+                status = itemName(kitchen.getBoard().getIngredient());
+            }
+            if (cell == 'H')
+            {
+                title = "加热";
+                status = stoveStatus(stove, lastBurnSeconds);
+            }
             if (cell == 'P')
             {
                 title = "装盘";
                 status = player.getPlate() ? "无盘" : to_string(kitchen.getPlate().getIngredientCount())+" 份";
             }
-            if (cell == 'O') { title = "出餐"; status = "E"; }
+            if (cell == 'O')
+            {
+                title = "出餐";
+                status = "E";
+            }
             label(title,x,y+7,11,34);
             label(status,x,y-6,10,34);
             if (cell == 'H' && stove.getIngredient())
@@ -273,8 +316,22 @@ void HelloWorld::drawKitchen()
     for (std::size_t i = 0; i < items.size() && i < 3; ++i)
         tray += " " + itemName(items[i].get());
     if (items.size() > 3) tray += " 等" + to_string(items.size()) + "份";
+    std::string heatText = stoveStatus(stove, lastBurnSeconds);
+    const auto* heatingItem = stove.getIngredient();
+    if (heatingItem && stove.getIsHeating())
+    {
+        if (heatingItem->getState() == IngredientState::cooked)
+        {
+            heatText += " · " + to_string(lastBurnSeconds) + " 秒后烧焦";
+        }
+        else
+        {
+            heatText += " " + to_string(lastProgress) + "%";
+        }
+    }
+
     label("手持 " + hand + "    盘中" + (tray.empty() ? " 空" : tray) +
-          "    火候 " + to_string(lastProgress) + "%",240,65,13,464);
+          "    火候 " + heatText, 240, 65, 13, 464);
     label(game.getFeedback(), 240, 79, 11, 462);
     label(stationHint(station.tile), 240, 40, 13, 462);
     label("WASD 移动    E 操作    Q 丢弃    P 暂停    R 重开    M 菜单",240,15,12,465);

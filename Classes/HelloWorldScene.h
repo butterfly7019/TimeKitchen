@@ -1,4 +1,4 @@
-/****************************************************************************
+﻿/****************************************************************************
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
  
  http://www.cocos2d-x.org
@@ -41,6 +41,7 @@ private:
     std::size_t used = 0;
     int lastSecond = -1;
     int lastProgress = -1;
+    int lastBurnSeconds = -1;
     void refresh();
     void drawKitchen();
     void label(const std::string& text, float x, float y, float size, float width);

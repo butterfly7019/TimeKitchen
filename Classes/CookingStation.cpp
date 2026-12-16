@@ -1,4 +1,4 @@
-
+﻿#include <algorithm>
 #include "CookingStation.h"
 
 // 构造函数
@@ -95,6 +95,16 @@ float CookingStation::getProgress() const
     }
 
     return progress;
+}
+
+float CookingStation::getTimeUntilBurn() const
+{
+    if (!isHeating)
+    {
+        return 0.0f;
+    }
+
+    return (std::max)(0.0f, cookingDuration + burningDuration - elapsedTime);
 }
 
 // 判断是否正在加热

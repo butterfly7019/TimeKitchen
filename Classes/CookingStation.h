@@ -1,4 +1,4 @@
-
+﻿
 #pragma once
 
 #include "WorkStation.h"
@@ -31,6 +31,9 @@ public:
 
     // 获取当前加热进度
     float getProgress() const;
+
+    // 返回距离烧焦的剩余时间，未加热时返回 0。
+    float getTimeUntilBurn() const;
 
     // 判断是否正在加热
     bool getIsHeating() const;
