@@ -198,9 +198,16 @@ void HelloWorld::refresh()
     {
         label("限时餐厅",240,210,32,360);
         label("TIME KITCHEN",240,171,16,360);
-        label("按 E 开始游戏",240,113,18,350);
+        label("按 E 选择关卡",240,113,18,350);
         label("WASD 移动    E 交互    Q 丢弃",240,78,13,360);
         label(game.getFeedback(), 240, 58, 11, 360);
+    }
+    else if (state == GameState::selectLevel)
+    {
+        label("选择厨房",240,225,24,350);
+        label("1   街角小店    180 秒    目标 30 分",240,172,16,365);
+        label("2   繁忙餐厅    150 秒    目标 50 分",240,127,16,365);
+        label("按 1 或 2 进入关卡     M 返回",240,78,14,355);
     }
     else if (state == GameState::paused)
     {

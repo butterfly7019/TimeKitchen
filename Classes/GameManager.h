@@ -1,7 +1,7 @@
 #pragma once
 #include "PlayerInteraction.h"
 
-enum class GameState { menu, playing, paused, result };
+enum class GameState { menu, selectLevel, playing, paused, result };
 
 class GameManager
 {
@@ -14,7 +14,7 @@ private:
     std::unique_ptr<PlayerInteraction> kitchen;
     OrderManager orders;
     std::string feedback;
-    void start();
+    void start(int number);
 
 public:
     void handleKey(char key);
