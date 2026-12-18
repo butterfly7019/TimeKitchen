@@ -25,6 +25,7 @@ private:
     IngredientRuleManager rules;
     ChoppingStation board;
     CookingStation stove;
+    CookingStation secondStove;
     PlatingStation table;
     DeliveryStation output;
     std::unique_ptr<Plate> plate{new Plate};
@@ -42,6 +43,11 @@ public:
     const Plate& getPlate() const { return plate ? *plate : *player.getPlate(); }
     const ChoppingStation& getBoard() const { return board; }
     const CookingStation& getStove() const { return stove; }
-    void update(float dt) { stove.update(dt, rules); }
+    const CookingStation& getSecondStove() const { return secondStove; }
+    void update(float dt)
+    {
+        stove.update(dt, rules);
+        secondStove.update(dt, rules);
+    }
     std::string act(char key, const std::vector<std::string>& layout, OrderManager& orders);
 };

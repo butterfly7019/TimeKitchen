@@ -12,6 +12,9 @@ namespace
         Recipe recipe;
         float timeoutSeconds;
         int reward;
+        float arrival;
+        OrderConfig(const Recipe& dish, float seconds, int points, float at = 0)
+            : recipe(dish), timeoutSeconds(seconds), reward(points), arrival(at) {}
     };
 
     struct LevelConfig
@@ -60,9 +63,27 @@ namespace
             {Recipe("肉排", {{Type::meat, State::cooked}}), 120.0f, 20},
             {Recipe("拼盘", {{Type::potato, State::cooked},
                              {Type::vegetable, State::chopped}}), 150.0f, 30},
-            {Recipe("肉排", {{Type::meat, State::cooked}}), 140.0f, 20},
+            {Recipe("肉排", {{Type::meat, State::cooked}}), 105.0f, 20, 30.0f},
         },
     };
+
+    // H、J 各自绑定一台炉子。订单按到达时刻升序排列。
+    const Recipe hotDuo("双烤餐", {{Type::potato, State::cooked}, {Type::meat, State::cooked}});
+    const LevelConfig kThirdLevel{
+        140.0f, 80,
+        {"#######", "#CHIJO#", "#.....#", "#..S..#", "#..P..#", "#######"},
+        {
+            {hotDuo, 95, 40},
+            {Recipe("肉排", {{Type::meat, State::cooked}}), 65, 20, 12},
+            {hotDuo, 108, 40, 32},
+            {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 60, 10, 55},
+        },
+    };
+
+    const LevelConfig& configFor(int n)
+    {
+        return n == 3 ? kThirdLevel : (n == 2 ? kSecondLevel : kFirstLevel);
+    }
 
     bool findSpawn(const std::vector<std::string>& grid, int& row, int& col)
     {
@@ -101,7 +122,7 @@ namespace
 
 void GameManager::start(int number)
 {
-    const auto& selected = number == 2 ? kSecondLevel : kFirstLevel;
+    const auto& selected = configFor(number);
     int spawnRow = 0;
     int spawnCol = 0;
     if (!findSpawn(selected.layout, spawnRow, spawnCol))
@@ -118,13 +139,62 @@ void GameManager::start(int number)
     kitchen.reset(new PlayerInteraction(spawnRow, spawnCol));
 
     orders.reset();
-    for (const auto& config : selected.orders)
-    {
-        orders.addOrder(Order(config.recipe, config.timeoutSeconds, config.reward));
-    }
-
-    feedback = level == 2 ? "左上取料，左下切配，中间加热，右下装盘，右上出餐" : "先试做沙拉：取蔬菜、切配、装盘、出餐";
+    nextOrder = 0;
+    releaseOrders();
+    feedback.clear();
     state = GameState::playing;
+}
+
+float GameManager::getNextOrderDelay() const
+{
+    const auto& cfg = configFor(level);
+    if (nextOrder >= cfg.orders.size()) return -1;
+    return remaining - (cfg.timeLimitSeconds - cfg.orders[nextOrder].arrival);
+}
+
+void GameManager::releaseOrders()
+{
+    const auto& list = configFor(level).orders;
+    while (nextOrder < list.size() && getNextOrderDelay() <= 0)
+    {
+        const auto& spec = list[nextOrder++];
+        orders.addOrder(Order(spec.recipe, spec.timeoutSeconds, spec.reward));
+        feedback = "新订单：" + spec.recipe.getName();
+    }
+}
+
+bool GameManager::allResolved() const
+{
+    return nextOrder == configFor(level).orders.size() && orders.getOrders().empty();
+}
+
+std::string GameManager::getGuide() const
+{
+    if (state != GameState::playing) return "";
+    if (level == 3) return "土豆先切，肉直接烤。双炉错峰，先熟先装";
+    if (level == 2) return "左上取料，左下切配，上方加热，右下装盘，右上交付";
+    // 根据真实手持物和台面状态给提示，丢弃或取回后也能重新引导。
+    bool active = false;
+    for (const auto& o : orders.getOrders())
+        if (o.getRecipe().getName() == "沙拉") active = true;
+    if (!active) return "肉直接加热，土豆先切再加热。成熟后 3 秒内取出";
+    const auto& player = kitchen->getPlayer();
+    const auto& tray = kitchen->getPlate();
+    const auto& items = tray.getIngredients();
+    bool salad = items.size() == 1 && items[0]->getType() == IngredientType::vegetable;
+    if (player.getPlate())
+        return salad ? "⑤ 到最右侧出餐台按 E 交付沙拉" : "到装盘台按 E 放回餐盘";
+    if (auto item = player.getIngredient())
+    {
+        if (item->getState() == IngredientState::burnt) return "已烧焦，按 Q 丢弃";
+        if (item->getType() != IngredientType::vegetable) return "先处理手中食材，做沙拉请取 1 蔬菜";
+        return item->getState() == IngredientState::raw ?
+            "② 到切配台按 E 切菜" : "④ 到装盘台按 E 放入切好的菜";
+    }
+    if (salad) return "⑤ 在装盘台再按 E 端盘";
+    if (!items.empty()) return "盘中已有其他食材，请先处理当前菜品";
+    if (!kitchen->getBoard().isEmpty()) return "③ 在切配台按 E 取回食材";
+    return "① 到最左侧取料台按 1 拿蔬菜";
 }
 
 void GameManager::handleKey(char key)
@@ -142,7 +212,7 @@ void GameManager::handleKey(char key)
     }
     if (state == GameState::selectLevel)
     {
-        if (key == '1' || key == '2') start(key - '0');
+        if (key >= '1' && key <= '3') start(key - '0');
         return;
     }
     if (key == 'R') { start(level); return; }
@@ -154,24 +224,39 @@ void GameManager::handleKey(char key)
     }
     if (state != GameState::playing) return;
     feedback = kitchen->act(key, layout, orders);
-    if (orders.getOrders().empty()) state = GameState::result;
+    if (allResolved()) state = GameState::result;
 }
 
 void GameManager::update(float dt)
 {
     if (state != GameState::playing || !(dt > 0)) return;
     dt = (std::min)(dt, remaining);
-    remaining -= dt;
-    int expired = orders.getExpiredCount();
-    const auto& stove = kitchen->getStove();
-    bool heating = stove.getIsHeating();
-    orders.update(dt);
+    const int expired = orders.getExpiredCount();
+    const bool first = kitchen->getStove().getIsHeating();
+    const bool second = kitchen->getSecondStove().getIsHeating();
     kitchen->update(dt);
-    bool burnt = heating && !stove.getIsHeating();
-    if (expired != orders.getExpiredCount() || burnt)
+    // 跨越到单时刻时分段计时，避免新单被扣掉到达之前的时间。
+    while (dt > 0)
     {
-        feedback = burnt ? "食材已烧焦，取回后按 Q 丢弃 " : "";
-        if (expired != orders.getExpiredCount()) feedback += "订单已超时";
+        const float delay = getNextOrderDelay();
+        if (delay < 0 || delay > dt)
+        {
+            orders.update(dt);
+            remaining -= dt;
+            releaseOrders();
+            break;
+        }
+        orders.update(delay);
+        remaining = configFor(level).timeLimitSeconds - configFor(level).orders[nextOrder].arrival;
+        dt -= delay;
+        releaseOrders();
     }
-    if (remaining <= 0 || orders.getOrders().empty()) state = GameState::result;
+    std::string warning;
+    if (first && !kitchen->getStove().getIsHeating())
+        warning = level == 3 ? "左炉烧焦 " : "食材烧焦 ";
+    if (second && !kitchen->getSecondStove().getIsHeating()) warning += "右炉烧焦 ";
+    if (!warning.empty()) warning += "取回后按 Q 丢弃 ";
+    if (expired != orders.getExpiredCount()) warning += "订单已超时";
+    if (!warning.empty()) feedback = warning;
+    if (remaining <= 0 || allResolved()) state = GameState::result;
 }

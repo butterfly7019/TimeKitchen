@@ -42,6 +42,8 @@ private:
     int lastSecond = -1;
     int lastProgress = -1;
     int lastBurnSeconds = -1;
+    int lastRight = -1;
+    int lastRightBurn = -1;
     void refresh();
     void drawKitchen();
     void label(const std::string& text, float x, float y, float size, float width);

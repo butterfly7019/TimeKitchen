@@ -34,7 +34,7 @@ StationTarget PlayerInteraction::findAdjacentStation(
         }
 
         const char tile = layout[row][col];
-        if (tile == 'I' || tile == 'C' || tile == 'H' ||
+        if (tile == 'I' || tile == 'C' || tile == 'H' || tile == 'J' ||
             tile == 'P' || tile == 'O')
         {
             return {row, col, tile};
@@ -70,6 +70,7 @@ std::string PlayerInteraction::act(char key, const std::vector<std::string>& lay
     }
     if (key != 'E') return "按 E 操作";
     if (cell == 'I') return "1 蔬菜   2 肉   3 土豆";
+    if (cell == 'J') return processAt(secondStove, true);
     if (cell == 'C' || cell == 'H')
         return cell == 'C' ? processAt(board, false) : processAt(stove, true);
     if (cell == 'P')
