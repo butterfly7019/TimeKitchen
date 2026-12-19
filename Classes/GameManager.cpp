@@ -24,6 +24,7 @@ namespace
 
     struct LevelConfig
     {
+        const char* name;
         float timeLimitSeconds;
         int targetScore;
         int plateCount;
@@ -36,6 +37,7 @@ namespace
     using State = IngredientState;
 
     const LevelConfig kFirstLevel{
+        "街角小店",
         180.0f,
         30, 2, 3.0f,
         {
@@ -57,15 +59,19 @@ namespace
     };
 
     const LevelConfig kSecondLevel{
+        "繁忙餐厅",
         150.0f,
         50, 2, 4.0f,
         {
-            "#######",
-            "#I.H.O#",
-            "#.....#",
-            "#.#SW.#",
-            "#C...P#",
-            "#######",
+            "###########",
+            "#I...H...O#",
+            "#.........#",
+            "#.S.......#",
+            "#..BBBBB..#",
+            "#.........#",
+            "#.........#",
+            "#C...W...P#",
+            "###########",
         },
         {
             {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 90.0f, 10, 0, OrderKind::rush},
@@ -79,8 +85,19 @@ namespace
     // H、J 各自绑定一台炉子。订单按到达时刻升序排列。
     const Recipe hotDuo("双烤餐", {{Type::potato, State::cooked}, {Type::meat, State::cooked}});
     const LevelConfig kThirdLevel{
+        "双炉晚宴",
         140.0f, 80, 3, 4.0f,
-        {"#######", "#CHIJO#", "#.....#", "#..S..#", "#W.P..#", "#######"},
+        {
+            "############",
+            "#.H..I...J.#",
+            "#..........#",
+            "#....B.....#",
+            "#C...B....P#",
+            "#....B.....#",
+            "#....S.....#",
+            "#W........O#",
+            "############",
+        },
         {
             {hotDuo, 95, 40},
             {Recipe("肉排", {{Type::meat, State::cooked}}), 65, 20, 12},
@@ -90,8 +107,20 @@ namespace
     };
 
     const LevelConfig workshop{
+        "流动厨房",
         180, 75, 2, 5.0f,
-        {"#######","#ICHPO#","#.....#","#..S..#","#W.X..#","#######"},
+        {
+            "############",
+            "#I........C#",
+            "#..........#",
+            "#.BBB......#",
+            "#....H....W#",
+            "#..S.......#",
+            "#......BBB.#",
+            "#X.........#",
+            "#.....P...O#",
+            "############",
+        },
         {
             {Recipe("土豆泥", {{Type::potato, State::mashed}}), 100, 30, 0, OrderKind::vip},
             {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 80, 10, 0, OrderKind::rush},
@@ -109,10 +138,24 @@ namespace
 
 }  // namespace
 
-void GameManager::start(int number)
+KitchenMap GameManager::levelMap(int number) const
+{
+    if (number == 4 && !saved.empty()) return saved;
+    return KitchenMap(configFor(number).layout);
+}
+
+LevelSummary GameManager::levelSummary(int number) const
+{
+    const auto& cfg = configFor(number);
+    const auto map = levelMap(number);
+    return {cfg.name, map.rows(), map.cols(), static_cast<int>(cfg.timeLimitSeconds),
+            cfg.targetScore, number == 4 && !saved.empty()};
+}
+
+void GameManager::start(int number, bool useDefault)
 {
     const auto& selected = configFor(number);
-    layout = number == 4 && !saved.empty() ? saved : KitchenMap(selected.layout);
+    layout = useDefault ? KitchenMap(selected.layout) : levelMap(number);
     const auto error = MapValidator::check(layout, number);
     if (!error.empty())
     {
@@ -125,6 +168,7 @@ void GameManager::start(int number)
     const int spawnCol = layout.colOf(spawn);
 
     level = number;
+    playingDefaultMap = useDefault;
     target = selected.targetScore;
     remaining = selected.timeLimitSeconds;
     shiftTime = kShiftInterval;
@@ -180,10 +224,10 @@ std::string GameManager::getGuide() const
         if (plates.getDirtyCount()) return "净盘用完了，到洗碗台按 E 开始清洗";
     }
     if (level == 4) return "土豆切熟后压泥。取料台和切配台定时互换";
-    if (coop && level == 1) return "共享备餐台：靠近同一格，P1 空格 / P2 回车存取食材";
+    if (coop && layout.hasCounters()) return "共享备餐台：靠近同一格，P1 空格 / P2 回车存取食材";
     if (coop) return "共享工位和餐盘，队友可接手加工";
-    if (level == 3) return "土豆先切，肉直接烤。双炉错峰，先熟先装";
-    if (level == 2) return "左上取料，左下切配，上方加热，右下装盘，右上交付";
+    if (level == 3) return "左侧切配，上方双炉，中央备餐台可左右交接，右侧装盘";
+    if (level == 2) return "左上取料，左下切配，横台上下可交接，右下装盘，右上出餐";
     // 根据真实手持物和台面状态给提示，丢弃或取回后也能重新引导。
     bool active = false;
     for (const auto& o : orders.getOrders())
@@ -224,7 +268,7 @@ void GameManager::handleKey(char key)
         if (key == 'L')
         {
             state = GameState::editor;
-            draft = saved.empty() ? KitchenMap(workshop.layout) : saved;
+            draft = levelMap(4);
             cursor = draft.index(1, 1);
             anchor = -1;
             feedback.clear();
@@ -235,9 +279,11 @@ void GameManager::handleKey(char key)
     if (state == GameState::selectLevel)
     {
         if (key >= '1' && key <= '4') start(key - '0');
+        // 保留自定义存档，允许单独体验默认第四关。
+        else if (key == '5' && !saved.empty()) start(4, true);
         return;
     }
-    if (key == 'R') { start(level); return; }
+    if (key == 'R') { start(level, playingDefaultMap); return; }
     if (state == GameState::result) return;
     if (key == 'P')
     {
@@ -245,8 +291,8 @@ void GameManager::handleKey(char key)
         return;
     }
     if (state != GameState::playing) return;
-    // 第一关使用空格和回车区分两位玩家的备餐操作。
-    if (level != 1 && (key == ' ' || key == '\r')) return;
+    // 使用空格和回车区分两位玩家的备餐操作。
+    if ((key == ' ' || key == '\r') && !layout.hasCounters()) return;
     const std::string alt = "ijklfg789\r";
     auto at = alt.find(key);
     bool second = at != std::string::npos;
@@ -358,12 +404,22 @@ void GameManager::edit(char key)
         anchor = -1;
         feedback = draft.toggleWall(cursor) ? "墙体已更新" : "只能在空地与墙之间切换";
     }
-    if (key == 'R' || key == '2')
+    if (key == 'R' || key == '1' || key == '2')
     {
         // 切换模板只替换草稿，确认保存前不覆盖已有存档。
-        draft = key == 'R' ? KitchenMap(workshop.layout) : KitchenMap({
-            "##########", "#I.C..H..#", "#........#", "#..####..#",
-            "#..####..#", "#........#", "#WS.X.P.O#", "##########"});
+        if (key == '1')
+        {
+            draft = KitchenMap({"#######", "#ICHPO#", "#.....#", "#..S..#", "#W.X..#", "#######"});
+        }
+        else if (key == '2')
+        {
+            draft = KitchenMap({"##########", "#I.C..H..#", "#........#", "#..####..#",
+                                "#..####..#", "#........#", "#WS.X.P.O#", "##########"});
+        }
+        else
+        {
+            draft = KitchenMap(workshop.layout);
+        }
         cursor = draft.index(1, 1);
         anchor = -1;
         feedback = "已切换草稿，按 V 保存";

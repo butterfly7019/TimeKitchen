@@ -44,8 +44,13 @@ int main(int argc, char** argv)
             if (game.getState() != GameState::playing) std::cerr << level << game.getFeedback();
             CHECK(game.getState() == GameState::playing);
             const auto& map = game.getLayout();
-            CHECK(map.rows() == (level == '1' ? 8 : 6));
-            CHECK(map.cols() == (level == '1' ? 10 : 7));
+            const int heights[] = {8, 9, 9, 10};
+            const int widths[] = {10, 11, 12, 12};
+            CHECK(map.rows() == heights[level - '1']);
+            CHECK(map.cols() == widths[level - '1']);
+            CHECK(map.hasCounters());
+            const auto info = game.levelSummary(level - '0');
+            CHECK(info.rows == map.rows() && info.cols == map.cols() && !info.custom);
             const auto initial = map.serialize();
             press("R");
             CHECK(map.serialize() == initial);
@@ -83,7 +88,7 @@ int main(int argc, char** argv)
         press("L2SSSSSSSSDDDDDDDDDD");
         CHECK(game.getCursor() == game.getDraft().index(6, 8));
         press("ER");
-        CHECK(game.getAnchor() == -1 && game.getCursor() == 8);
+        CHECK(game.getAnchor() == -1 && game.getCursor() == game.getDraft().index(1, 1));
         press("EDEV");
         CHECK(!game.serialize().empty());
         CHECK(game.getDraft().tile(1, 2) == 'I');
@@ -394,14 +399,14 @@ int main(int argc, char** argv)
     else if (scenario == "special_delivery")
     {
         // 第二关实际取菜、切配、装盘、出餐，验证得分与餐盘回收。
-        press("E2WAA1SEEWDDDDSEEWE");
+        press("E2WA1SSSSEEDDDDDDDDEEWWWWE");
         CHECK(game.getOrders().getScore() == 20);
         CHECK(game.getOrders().getSpecialTotal() == 10);
         CHECK(game.getFeedback().find("特殊单 +10") != std::string::npos);
         CHECK(game.getKitchen().getPlates().getDirtyCount() == 1);
         press("R");
         game.update(45);
-        press("WAA1SEEWDDDDSEEWE");
+        press("WA1SSSSEEDDDDDDDDEEWWWWE");
         CHECK(game.getOrders().getScore() == 10 && game.getOrders().getSpecialTotal() == 0);
     }
     else if (scenario == "special_time")
@@ -419,6 +424,111 @@ int main(int argc, char** argv)
         CHECK(active[0].getReward() == 40 && active[1].getReward() == 10);
         press("R");
         CHECK(active.size() == 2 && active[0].getReward() == 45);
+    }
+    else if (scenario == "zone_exchange")
+    {
+        // 玩家二绕到横台下方，直接接过玩家一放在上方的蔬菜。
+        press("BE2ijjkkkll");
+        press("WA1SDD ");
+        const auto& kitchen = game.getKitchen();
+        const auto* food = kitchen.getCounterItem(4, 3);
+        CHECK(food && food->getType() == IngredientType::vegetable);
+        CHECK(kitchen.getPartner()->getRow() == 5);
+        game.handleKey('\r');
+        CHECK(kitchen.getPartner()->getIngredient() == food);
+        CHECK(!kitchen.getCounterItem(4, 3));
+        press("jjkf");
+        CHECK(!kitchen.getBoard().isEmpty());
+    }
+    else if (scenario == "twin_cooking")
+    {
+        // 左炉加热切好的土豆，右炉加热肉，再沿下方通道合并装盘。
+        press("E3AWWWWD3AAASSEEWWE");
+        press("DDD2DDDDE");
+        const auto& kitchen = game.getKitchen();
+        CHECK(kitchen.getStove().getIsHeating() && kitchen.getSecondStove().getIsHeating());
+        game.update(5.1f);
+        press("ESSE");
+        CHECK(kitchen.getPlates().getTablePlate());
+        press("WWAAAAAAAE");
+        press("DDSSSSDDDDDWWEE");
+        CHECK(kitchen.getPlayer().getPlate() && kitchen.getPlayer().getPlate()->getIngredientCount() == 2);
+        press("SSDE");
+        CHECK(game.getOrders().getScore() == 40);
+        CHECK(kitchen.getPlates().getDirtyCount() == 1);
+    }
+    else if (scenario == "moving_mash")
+    {
+        // 第四关从左上取料、右上切配，经中央炉灶和左下压泥台完成贵宾单。
+        press("E4AAWWW3DDDDDDDDDEEAAAAASE");
+        CHECK(game.getKitchen().getStove().getIsHeating());
+        game.update(5.1f);
+        press("EDSSAAAAASE");
+        const auto* mash = game.getKitchen().getPlayer().getIngredient();
+        CHECK(mash && mash->getState() == IngredientState::mashed);
+        press("DSDDDDEEDDDDE");
+        CHECK(game.getOrders().getScore() == 45);
+        CHECK(game.getOrders().getSpecialTotal() == 15);
+    }
+    else if (scenario == "moving_exchange")
+    {
+        // 换位只改变取料和切配，不改变备餐格的内容。
+        press("E4AAWWW1DD ");
+        const auto* food = game.getKitchen().getCounterItem(3, 3);
+        CHECK(food);
+        game.update(25);
+        CHECK(game.getLayout().tile(1, 1) == 'C' && game.getLayout().tile(1, 10) == 'I');
+        CHECK(MapValidator::check(game.getLayout(), 4).empty());
+        press(" ");
+        CHECK(game.getKitchen().getPlayer().getIngredient() == food);
+        game.update(25);
+        CHECK(game.getLayout().tile(1, 1) == 'I');
+    }
+    else if (scenario == "expanded_editor")
+    {
+        // 三个模板均可保存；更换草稿并退出不覆盖之前的存档。
+        press("L1V");
+        CHECK(game.levelSummary(4).custom && game.levelSummary(4).cols == 7);
+        const auto old = game.serialize();
+        press("RM");
+        CHECK(game.serialize() == old);
+        // 试玩默认第四关及重开都不覆盖小图存档。
+        press("E5R");
+        CHECK(game.getState() == GameState::playing && game.getLevel() == 4);
+        CHECK(game.getLayout().cols() == 12 && game.serialize() == old);
+        press("ME4");
+        CHECK(game.getLayout().cols() == 7);
+        press("MLRV");
+        CHECK(game.getDraft().rows() == 10 && game.getDraft().cols() == 12);
+        GameManager restored;
+        CHECK(restored.loadMap(game.serialize()));
+        CHECK(restored.levelSummary(4).cols == 12);
+        restored.handleKey('E');
+        restored.handleKey('4');
+        CHECK(restored.getLayout().hasCounters());
+        CHECK(restored.getLayout().tile(6, 8) == 'B');
+    }
+    else if (scenario == "expanded_coop")
+    {
+        // 双人出生位置必须分开，纵向备餐台两侧均可操作。
+        press("B");
+        for (char level : std::string("234"))
+        {
+            press("ME");
+            game.handleKey(level);
+            CHECK(game.getState() == GameState::playing);
+            const auto& kitchen = game.getKitchen();
+            const auto* other = kitchen.getPartner();
+            CHECK(other && game.getLayout().isWalkable(other->getRow(), other->getCol()));
+            CHECK(other->getCol() != kitchen.getPlayer().getCol() ||
+                  other->getRow() != kitchen.getPlayer().getRow());
+        }
+        press("ME3");
+        for (int row = 3; row <= 5; ++row)
+        {
+            CHECK(game.getLayout().counterAt(row, 4).col == 5);
+            CHECK(game.getLayout().counterAt(row, 6).col == 5);
+        }
     }
     else return 2;
     return 0;

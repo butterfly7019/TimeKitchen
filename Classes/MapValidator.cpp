@@ -27,7 +27,7 @@ std::string MapValidator::check(const KitchenMap& map, int level)
             cells += tile;
         }
     }
-    const std::string allowed = required + (level == 1 ? "#.B" : "#.");
+    const std::string allowed = required + "#.B";
     if (cells.find_first_not_of(allowed) != std::string::npos)
     {
         return "存在本关不支持的格子";

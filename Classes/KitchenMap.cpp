@@ -4,6 +4,13 @@
 #include <sstream>
 #include <utility>
 
+bool KitchenMap::hasCounters() const
+{
+    return std::any_of(grid.begin(), grid.end(), [](const std::string& row) {
+        return row.find('B') != std::string::npos;
+    });
+}
+
 bool KitchenMap::isRectangular() const
 {
     return !empty() && cols() > 0 &&

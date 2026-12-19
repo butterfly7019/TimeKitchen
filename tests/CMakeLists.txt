@@ -31,6 +31,7 @@ endif()
 foreach(scenario levels delivery coop editor storage invalid shift
                  counter_slots counter_handoff counter_cooking counter_plate counter_reach
                  wash_cycle wash_discard wash_coop wash_wrong wash_config wash_legacy wash_timeout dish_hint prep_hint
-                 special_levels special_delivery special_time)
+                 special_levels special_delivery special_time
+                 zone_exchange twin_cooking moving_mash moving_exchange expanded_editor expanded_coop)
     add_test(NAME map_${scenario} COMMAND map_tests ${scenario})
 endforeach()

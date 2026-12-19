@@ -4,11 +4,23 @@
 
 enum class GameState { menu, editor, selectLevel, playing, paused, result };
 
+// 选关界面只读取摘要，不单独维护地图尺寸、时间和目标分数。
+struct LevelSummary
+{
+    std::string name;
+    int rows;
+    int cols;
+    int seconds;
+    int target;
+    bool custom;
+};
+
 class GameManager
 {
 private:
     GameState state = GameState::menu;
     int level = 1;
+    bool playingDefaultMap = false;
     int target = 0;
     float remaining = 0;
     KitchenMap layout;
@@ -20,8 +32,9 @@ private:
     float shiftTime = 0.0f;
     int cursor = 0, anchor = -1;
     KitchenMap saved, draft;
+    KitchenMap levelMap(int number) const;
     void edit(char key);
-    void start(int number);
+    void start(int number, bool useDefault = false);
     void releaseOrders();
     bool allResolved() const;
 
@@ -39,6 +52,7 @@ public:
     void handleKey(char key);
     void update(float dt);
     GameState getState() const { return state; }
+    LevelSummary levelSummary(int number) const;
     int getLevel() const { return level; }
     int getTarget() const { return target; }
     float getRemainingTime() const { return remaining; }

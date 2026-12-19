@@ -138,6 +138,7 @@ char command(EventKeyboard::KeyCode code)
         case K::KEY_8: return '8';
         case K::KEY_9: return '9';
         case K::KEY_4: return '4';
+        case K::KEY_5: return '5';
         case K::KEY_CAPITAL_L:
         case K::KEY_L: return 'L';
         case K::KEY_CAPITAL_B:
@@ -263,8 +264,9 @@ void HelloWorld::refresh()
     auto state = game.getState();
     if (state == GameState::editor)
     {
-        label("第四关  /  布局编辑",240,297,19,420);
         const auto& draft = game.getDraft();
+        label("第四关  /  布局编辑    " + std::to_string(draft.rows()) + "×" +
+              std::to_string(draft.cols()), 240, 297, 19, 420);
         const float dx = 448.0f / draft.cols();
         const float dy = 198.0f / draft.rows();
         for (int r = 0; r < draft.rows(); ++r)
@@ -280,12 +282,12 @@ void HelloWorld::refresh()
                     art->drawSolidRect(Vec2(x-w,y-h),Vec2(x+w,y+h),index==game.getCursor()?mint:orange);
                 art->drawSolidRect(Vec2(x-w+2,y-h+2),Vec2(x+w-2,y+h-2),
                     ch=='#'?navy:ch=='.'?panelColor:Color4F(0.42f,0.25f,0.13f,1));
-                std::string symbols="#.SICHPOXW";
-                const char* names[]={"墙","·","出生","取料","切配","加热","装盘","出餐","压泥","洗碗"};
+                std::string symbols="#.SICHPOXWB";
+                const char* names[]={"墙","·","出生","取料","切配","加热","装盘","出餐","压泥","洗碗","备餐"};
                 label(names[symbols.find(ch)],x,y,(std::min)(13.f, dy-6),dx-6);
             }
         label(game.getFeedback().empty()?"绿框为光标，橙框为待交换格":game.getFeedback(),240,68,13,455);
-        label("WASD 移动   E 交换   Q 墙体   R 默认草稿   2 大图草稿",240,42,13,455);
+        label("WASD 移动  E 交换  Q 墙体  1 小图  2 中图  R 默认大图",240,42,13,455);
         label("V 保存    Y 保存并试玩    M 返回菜单",240,17,13,455);
         return;
     }
@@ -308,23 +310,28 @@ void HelloWorld::refresh()
     else if (state == GameState::selectLevel)
     {
         label(game.isCoop()?"双人厨房":"单人厨房",240,243,19,350);
-        label("1   街角小店    180 秒    目标 30 分",240,204,15,365);
-        label("2   繁忙餐厅    150 秒    目标 50 分",240,170,15,365);
-        label("3   双炉晚宴    140 秒    目标 80 分",240,136,15,365);
-        label("4   流动厨房    180 秒    目标 75 分",240,102,15,365);
-        label("按 1 到 4 选关     M 返回",240,67,13,355);
+        for (int number = 1; number <= 4; ++number)
+        {
+            const auto info = game.levelSummary(number);
+            const std::string name = info.custom ? "自定义厨房" : info.name;
+            label(to_string(number) + "   " + name + "   " + to_string(info.rows) + "×" +
+                  to_string(info.cols) + "   " + to_string(info.seconds) + " 秒   目标 " +
+                  to_string(info.target) + " 分", 240, 238 - number * 34, 15, 365);
+        }
+        label(game.levelSummary(4).custom ? "4 自定义存档    5 默认第四关 10×12    M 返回" :
+              "按 1 到 4 选关     M 返回",240,67,13,355);
     }
     else if (state == GameState::paused)
     {
         label("已暂停",240,212,26,330);
         label("P 继续     R 重开     M 主菜单",240,156,17,360);
-        if (game.getLevel() == 1)
+        if (game.getLayout().hasCounters())
         {
             label("备餐台存取食材    P1 空格    P2 回车", 240, 132, 13, 370);
         }
-        else
+        if (game.getLevel() != 1)
         {
-            label("加急：前半程 +10    VIP：每过 1/4 时限由 +15 降 5 分", 240, 132, 12, 370);
+            label("加急：前半程 +10    VIP：每过 1/4 时限由 +15 降 5 分", 240, 181, 12, 370);
         }
         label("P1 操作 E 取料 123    P2 操作 F 取料 789", 240, 107, 14, 370);
         label("加热 5 秒成熟，继续 3 秒烧焦",240,77,14,370);
@@ -400,18 +407,26 @@ void HelloWorld::drawKitchen()
     const auto peerCounter = partner ? map.counterAt(partner->getRow(), partner->getCol())
                                      : StationTarget{-1, -1, 0};
 
-    // 保留上下边墙的提示区域，角色和工位共用同一套格心坐标。
-    const float dx = 266.0f / map.cols();
-    const float dy = 198.0f / map.rows();
+    // 大图只压缩外围墙，留出上下状态栏，把更多显示空间分给可操作格。
+    const bool large = map.cols() > 10 || map.rows() > 8;
+    const float side = large ? 6.f : 266.f / map.cols();
+    const float band = large ? 16.f : 198.f / map.rows();
+    const float dx = (266.f - 2 * side) / (map.cols() - 2);
+    const float dy = (198.f - 2 * band) / (map.rows() - 2);
     const float w = dx / 2 - 1;
     const float h = dy / 2 - 1.5f;
     const float scale = (std::min)(1.0f, (std::min)(dx / 30.f, dy / 30.f));
-    const auto centerX = [dx](int col) { return 9.f + (col + 0.5f) * dx; };
-    const auto centerY = [dy](int row) { return 280.5f - (row + 0.5f) * dy; };
-
-    for (int r = 0; r < map.rows(); ++r)
+    const auto centerX = [dx, side](int col) { return 9.f + side + (col - 0.5f) * dx; };
+    const auto centerY = [dy, band](int row) { return 280.5f - band - (row - 0.5f) * dy; };
+    if (large)
     {
-        for (int c = 0; c < map.cols(); ++c)
+        art->drawSolidRect(Vec2(9, 82.5f), Vec2(275, 280.5f), panelColor);
+        art->drawSolidRect(Vec2(9 + side, 82.5f + band), Vec2(275 - side, 280.5f - band), navy);
+    }
+    const int border = large ? 1 : 0;
+    for (int r = border; r < map.rows() - border; ++r)
+    {
+        for (int c = border; c < map.cols() - border; ++c)
         {
             const char cell = map.tile(r, c);
             const float x = centerX(c), y = centerY(r);
@@ -524,11 +539,11 @@ void HelloWorld::drawKitchen()
     if (game.getLevel() == 3)
         heatText = "左炉 " + heatText + "    右炉 " + heat(right, lastRight, lastRightBurn);
     else heatText = "加热 " + heatText;
-    label(heatText,141,centerY(0),12,251);
+    label(heatText,141,280.5f - band / 2,12,251);
     std::string line = game.hasCombo() ? to_string(orders.getStreak())+" 连单  "+
         to_string(static_cast<int>(std::ceil(orders.getComboTime())))+"秒  奖励+"+to_string(orders.getBonus()) : "经典计分";
     if (game.getLevel()==4) line += "   "+to_string(static_cast<int>(std::ceil(game.getShiftTime())))+"秒换位";
-    label(line,141,centerY(map.rows() - 1),12,252);
+    label(line,141,82.5f + band / 2,12,252);
     label(hand + "    装盘台 " + describePlate(tablePlate), 240, 64, 12, 464);
     std::string stock = "净盘 " + to_string(plates.getCleanCount()) +
         "    待洗 " + to_string(plates.getDirtyCount());

@@ -24,6 +24,7 @@ public:
     int index(int row, int col) const { return row * cols() + col; }
     int rowOf(int pos) const { return pos / cols(); }
     int colOf(int pos) const { return pos % cols(); }
+    bool hasCounters() const;
     bool isRectangular() const;
     bool isWalkable(int row, int col) const;
     char tile(int row, int col) const;
