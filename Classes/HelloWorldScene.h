@@ -37,6 +37,14 @@ public:
 
 private:
     GameManager game;
+    bool showingHelp = false;
+    float noticeTime = 0;
+    std::string notice;
+    void drawHelp();
+    void drawOrders();
+    void drawPlayerCard(const Player& owner, bool second, float left, float width,
+                        const std::string& held, const std::string& hint);
+    void showFeedback();
     bool muted=false;
     float phase=0, frameTime=0, popup=0;
     float slide[2]={}, shiftX[2]={}, shiftY[2]={};
@@ -63,5 +71,6 @@ private:
     bool icon(const std::string& name, float x, float y, float w, float h, int z, int tile = -1);
     void refresh();
     void drawKitchen();
-    void label(const std::string& text, float x, float y, float size, float width);
+    void label(const std::string& text, float x, float y, float size, float width,
+               cocos2d::Color3B color = cocos2d::Color3B::WHITE);
 };

@@ -37,12 +37,18 @@ void HelloWorld::sound(const std::string& cue)
 #include "base/CCUserDefault.h"
 
 using cocos2d::Color4F;
+using cocos2d::Color3B;
 using cocos2d::Vec2;
 using cocos2d::EventKeyboard;
 using std::to_string;
 
 namespace
 {
+const Color3B subtle(176, 201, 220);
+const Color3B amber(255, 202, 103);
+const Color3B coral(255, 132, 120);
+const Color3B sky(106, 198, 255);
+const Color3B jade(98, 231, 193);
 const Color4F navy(0.06f, 0.12f, 0.20f, 1);
 const Color4F panelColor(0.11f, 0.21f, 0.32f, 1);
 const Color4F mint(0.18f, 0.81f, 0.64f, 1);
@@ -280,7 +286,23 @@ bool HelloWorld::init()
             refresh();
             return;
         }
+        // 帮助页复用暂停状态，冻结订单、炉灶和关卡计时。
+        if (key == K::KEY_H || key == K::KEY_CAPITAL_H)
+        {
+            if (showingHelp || game.getState() == GameState::playing)
+            {
+                showingHelp = !showingHelp;
+                game.handleKey('P');
+                refresh();
+            }
+            return;
+        }
         char input = command(key);
+        if (showingHelp)
+        {
+            if (input != 'P' && input != 'R' && input != 'M') return;
+            showingHelp = false;
+        }
         if (input)
         {
             const bool saving = game.getState() == GameState::editor &&
@@ -316,6 +338,9 @@ bool HelloWorld::init()
                 washing=game.getKitchen().getPlates().getWasher().isBusy();
             }
             game.handleKey(input);
+            if (input == 'R' || game.getState() != GameState::playing)
+                noticeTime = 0;
+            else if (active) showFeedback();
             if(game.getState()==GameState::result && before!=GameState::result)
                 sound(game.getOrders().getScore()>=game.getTarget()?"win":"lose");
             else if(!active || game.getState()!=GameState::playing){
@@ -384,7 +409,10 @@ void HelloWorld::update(float dt)
     const auto& k=game.getKitchen();
     int a=stage(k.getStove()), b=stage(k.getSecondStove());
     float remaining=game.getRemainingTime();
+    noticeTime = (std::max)(0.f, noticeTime - dt);
+    const auto previousFeedback = game.getFeedback();
     game.update(dt);
+    if (previousFeedback != game.getFeedback()) showFeedback();
     if(game.getState()==GameState::result){
         sound(orders.getScore()>=game.getTarget()?"win":"lose");
         refresh();return;
@@ -397,7 +425,7 @@ void HelloWorld::update(float dt)
     if(frameTime>=1.f/30){frameTime=0;refresh();}
 }
 
-void HelloWorld::label(const std::string& text, float x, float y, float size, float width)
+void HelloWorld::label(const std::string& text, float x, float y, float size, float width, Color3B color)
 {
     if (text.empty()) return;
     if (used == labels.size())
@@ -408,6 +436,7 @@ void HelloWorld::label(const std::string& text, float x, float y, float size, fl
     }
     auto node = labels[used++];
     node->setVisible(true);
+    node->setColor(color);
     node->setString(text);
     node->setPosition(x, y);
     float w = node->getContentSize().width;
@@ -462,6 +491,11 @@ void HelloWorld::refresh()
     if (state==GameState::playing || state==GameState::editor ||
         !icon("kitchen_bg",240,160,480,320,-1))
         art->drawSolidRect(Vec2(0,0), Vec2(480,320), navy);
+    if (showingHelp)
+    {
+        drawHelp();
+        return;
+    }
     if (state == GameState::editor)
     {
         const auto& draft = game.getDraft();
@@ -598,40 +632,17 @@ void HelloWorld::drawKitchen()
     lastSecond = static_cast<int>(std::ceil(game.getRemainingTime()));
     lastProgress = static_cast<int>(100 * stove.getProgress());
     lastBurnSeconds = static_cast<int>(std::ceil(stove.getTimeUntilBurn()));
-    label("第 " + to_string(game.getLevel()) + " 关     剩余 " + to_string(lastSecond) +
-          " 秒     得分 " + to_string(orders.getScore()) + " / " + to_string(game.getTarget()),
-          143,300,15,265);
-    label("同菜按下单顺序 · 基础+奖励",376,300,14,181);
-    float top = 280;
-    for (const auto& order : orders.getOrders())
-    {
-        const auto& recipe = order.getRecipe();
-        float time = order.getRemainingTime();
-        art->drawSolidRect(Vec2(284,top-46), Vec2(472,top),panelColor);
-        const bool rush = order.getKind() == OrderKind::rush;
-        const bool vip = order.getKind() == OrderKind::vip;
-        const Color4F accent = vip ? Color4F(0.70f, 0.54f, 1.f, 1.f) : rush ? orange : mint;
-        art->drawSolidRect(Vec2(284,top-46), Vec2(287,top),time <= 10 ? red : accent);
-        const std::string tag = rush ? "加急 " : vip ? "VIP " : "";
-        std::string points = to_string(order.getBaseReward());
-        if (rush || vip) points += "+" + to_string(order.getSpecialBonus());
-        icon(dishArt(recipe.getName()),308,top-23,39,39,2);
-        label(tag + recipe.getName() + "   " + points + " 分   " +
-            to_string(static_cast<int>(std::ceil(time))) + " 秒",398,top-13,13,138);
-        std::string detail;
-        for (const auto& req : recipe.getRequirements())
-        {
-            if (!detail.empty()) detail += " + ";
-            detail += requirement(req);
-        }
-        label(detail,398,top-33,12,138);
-        const float fraction=(std::max)(0.f,(std::min)(1.f,time/(std::max)(.01f,order.getDuration())));
-        art->drawSolidRect(Vec2(287,top-46),Vec2(287+185*fraction,top-44),time<=10?red:accent);
-        top -= 50;
-    }
-    float wait = game.getNextOrderDelay();
-    if (wait >= 0)
-        label("下一单还有 " + to_string(static_cast<int>(std::ceil(wait))) + " 秒",378,top-20,13,177);
+    art->drawSolidRect(Vec2(9,285), Vec2(472,315), panelColor);
+    label("第 " + to_string(game.getLevel()) + " 关", 40,300,14,56);
+    const auto clockColor = lastSecond <= 10 ? coral : lastSecond <= 30 ? amber : Color3B::WHITE;
+    label("剩余 " + to_string(lastSecond) + " 秒",114,300,14,88,clockColor);
+    label("得分 " + to_string(orders.getScore()) + " / " + to_string(game.getTarget()),218,300,14,110,jade);
+    std::string combo = game.hasCombo() ? "连单 × " + to_string(orders.getStreak()) : "基础计分";
+    if (game.hasCombo() && orders.getStreak() > 0)
+        combo += "   " + to_string(int(std::ceil(orders.getComboTime()))) + "秒  奖励+" + to_string(orders.getBonus());
+    if (game.getLevel() == 4) combo += "   " + to_string(int(std::ceil(game.getShiftTime()))) + "秒换位";
+    label(combo,378,300,12,180,amber);
+    drawOrders();
     const auto& map = game.getLayout();
     const auto* partner = kitchen.getPartner();
     auto peer = kitchen.findAdjacentStation(map,true);
@@ -815,8 +826,6 @@ void HelloWorld::drawKitchen()
     const auto handText = [&](const Player& owner) {
         return owner.getPlate() ? describePlate(owner.getPlate()) : itemName(owner.getIngredient());
     };
-    std::string hand = "P1 " + handText(player);
-    if (partner) hand += "   P2 " + handText(*partner);
     auto heat = [](const CookingStation& unit, int progress, int burn) {
         std::string text = itemName(unit.getIngredient());
         if (unit.getIsHeating())
@@ -827,43 +836,152 @@ void HelloWorld::drawKitchen()
         }
         return text;
     };
-    std::string heatText = heat(stove, lastProgress, lastBurnSeconds);
+    // 与订单卡片对齐，净盘和待洗分列，装盘区为多食材预留整行。
+    art->drawSolidRect(Vec2(284,82.5f),Vec2(472,129),panelColor);
+    art->drawSolidRect(Vec2(284,82.5f),Vec2(287,129),mint);
+    const auto statusCell = [this](float x, float y, float width, const std::string& image,
+                                   const std::string& text, Color3B color) {
+        icon(image,x+9,y,14,14,2);
+        label(text,x+(width+16)/2,y,10.3f,width-19,color);
+    };
+    const int clean = plates.getCleanCount();
+    const int dirty = plates.getDirtyCount();
+    statusCell(289,121,89,"plate_clean","净盘  " + to_string(clean),
+               clean == 0 ? coral : clean == 1 ? amber : jade);
+    std::string washText = "待洗  " + to_string(dirty);
+    if (washer.isBusy()) washText += "  清洗 " + to_string(washSeconds) + "秒";
+    else if (!clean && dirty) washText += "  请洗盘";
+    statusCell(380,121,89,washer.isBusy() ? "washing_station" : "plate_dirty",
+               washText,washer.isBusy() ? sky : dirty ? amber : subtle);
+    statusCell(289,106,180,tablePlate ? trayArt(*tablePlate) : "plating_station",
+               "装盘台   " + describePlate(tablePlate),Color3B::WHITE);
+
+    // 双炉分别显示进度和烧焦警告，避免一台炉灶的状态影响另一台。
+    const auto drawStove = [&](float x, float width, const std::string& name,
+                               const CookingStation& unit, int progress, int burn) {
+        const auto* item = unit.getIngredient();
+        const bool danger = item && (item->getState() == IngredientState::burnt ||
+            (item->getState() == IngredientState::cooked && burn <= 1));
+        statusCell(x,90.5f,width,"cooking_station",name + heat(unit,progress,burn),
+                   danger ? coral : unit.getIsHeating() ? amber : subtle);
+    };
     if (game.getLevel() == 3)
-        heatText = "左炉 " + heatText + "    右炉 " + heat(right, lastRight, lastRightBurn);
-    else heatText = "加热 " + heatText;
-    label(heatText,141,280.5f - band / 2,12,251);
-    std::string line = game.hasCombo() ? to_string(orders.getStreak())+" 连单  "+
-        to_string(static_cast<int>(std::ceil(orders.getComboTime())))+"秒  奖励+"+to_string(orders.getBonus()) : "经典计分";
-    if (game.getLevel()==4) line += "   "+to_string(static_cast<int>(std::ceil(game.getShiftTime())))+"秒换位";
-    label(line,141,82.5f + band / 2,12,252);
-    label(hand + "    装盘台 " + describePlate(tablePlate), 240, 64, 12, 464);
-    std::string stock = "净盘 " + to_string(plates.getCleanCount()) +
-        "    待洗 " + to_string(plates.getDirtyCount());
-    if (washer.isBusy()) stock += "    清洗中 " + to_string(washSeconds) + " 秒";
-    else if (plates.getDirtyCount()) stock += partner ? "    洗碗台 E 或右Shift" : "    洗碗台 E";
-    label(stock, 240, 49, 11, 462);
-    label(game.getFeedback().empty() ? (game.getLevel()==1 && !partner ? stationHint(station.tile) : game.getGuide()) : controlHint(game.getFeedback()), 240, 79, 11, 462);
+    {
+        drawStove(289,89,"左炉 ",stove,lastProgress,lastBurnSeconds);
+        drawStove(380,89,"右炉 ",right,lastRight,lastRightBurn);
+    }
+    else drawStove(289,180,"加热台   ",stove,lastProgress,lastBurnSeconds);
     // 存取键专门指向备餐格，即使身旁还有切配台也能使用。
     auto prepHint = [&](const Player& who, const StationTarget& slot, bool p2) -> std::string {
         if (slot.row < 0) return "";
-        std::string prefix = p2 ? "P2 回车" : "P1 空格";
-        if (who.getPlate()) return p2 ? "P2 请先放回餐盘" : "P1 请先放回餐盘";
+        std::string prefix = p2 ? "回车" : "空格";
+        if (who.getPlate()) return "请先放回餐盘";
         const auto* stockItem = kitchen.getCounterItem(slot.row,slot.col);
         if (who.getIngredient())
         {
-            if (stockItem) return p2 ? "P2 此格已占用" : "P1 此格已占用";
+            if (stockItem) return "此格已占用";
             return prefix + "放下" + itemName(who.getIngredient());
         }
         return prefix + (stockItem ? "取回" + itemName(stockItem) : "存取（此格为空）");
     };
-    auto tip = prepHint(player,counter,false);
+    drawPlayerCard(player,false,9,partner ? 229.f : 463.f,handText(player),prepHint(player,counter,false));
     if (partner)
+        drawPlayerCard(*partner,true,243,229,handText(*partner),prepHint(*partner,peerCounter,true));
+
+    const auto guide = game.getGuide();
+    const auto hint = !partner && station.tile && station.tile != '.' ? stationHint(station.tile) : guide;
+    const bool visible = noticeTime > 0;
+    const auto message = visible ? notice : hint.empty() ? guide : hint;
+    const bool warning = message.find("超时") != std::string::npos || message.find("烧焦") != std::string::npos;
+    label(message,240,28,11,455,warning ? coral : visible ? amber : subtle);
+    label("H  操作说明       P  暂停       R  重开       M  菜单       N  " +
+          std::string(muted ? "开启声音" : "静音"),240,10,10,455,subtle);
+}
+
+void HelloWorld::drawOrders()
+{
+    const auto& orders = game.getOrders();
+    // 预留公共状态栏，四张订单同时出现时缩小行距。
+    const float wait = game.getNextOrderDelay();
+    const float room = wait >= 0 ? 134.f : 150.f;
+    const float step = (std::min)(50.f, room / (std::max)(1.f, float(orders.getOrders().size())));
+    const float height = step - 3;
+    float top = 280;
+    for (const auto& order : orders.getOrders())
     {
-        auto other = prepHint(*partner,peerCounter,true);
-        if (!other.empty()) tip += (tip.empty() ? "" : "    ")+other;
+        const auto& recipe = order.getRecipe();
+        float time = order.getRemainingTime();
+        art->drawSolidRect(Vec2(284,top-height), Vec2(472,top),panelColor);
+        const bool rush = order.getKind() == OrderKind::rush;
+        const bool vip = order.getKind() == OrderKind::vip;
+        const Color4F accent = vip ? Color4F(0.70f, 0.54f, 1.f, 1.f) : rush ? orange : mint;
+        art->drawSolidRect(Vec2(284,top-height), Vec2(287,top),time <= 10 ? red : accent);
+        const std::string tag = rush ? "加急 " : vip ? "VIP " : "";
+        std::string points = to_string(order.getBaseReward());
+        if (rush || vip) points += "+" + to_string(order.getSpecialBonus());
+        icon(dishArt(recipe.getName()),308,top-height/2,height-5,height-5,2);
+        label(tag + recipe.getName() + "   " + points + " 分   " +
+            to_string(static_cast<int>(std::ceil(time))) + " 秒",398,top-height*.28f,12,138);
+        std::string detail;
+        for (const auto& req : recipe.getRequirements())
+        {
+            if (!detail.empty()) detail += " + ";
+            detail += requirement(req);
+        }
+        label(detail,398,top-height*.72f,10.5f,138);
+        const float fraction=(std::max)(0.f,(std::min)(1.f,time/(std::max)(.01f,order.getDuration())));
+        art->drawSolidRect(Vec2(287,top-height),Vec2(287+185*fraction,top-height+2),time<=10?red:accent);
+        top -= step;
     }
-    if (!tip.empty()) label("备餐台   "+tip,240,33,12,465);
-    else if (partner) label("P1  E 操作 Q 丢弃 空格存取     P2  右Shift 操作 / 丢弃 回车存取",240,33,12,465);
-    else label(game.getLevel()==1?game.getGuide():stationHint(station.tile),240,33,13,462);
-    label("WASD / 方向键移动    P 暂停    R 重开    M 菜单",240,13,12,465);
+
+    if (wait >= 0)
+        label("下一单还有 " + to_string(static_cast<int>(std::ceil(wait))) + " 秒",378,top-7,10,177,subtle);
+}
+
+void HelloWorld::showFeedback()
+{
+    const auto& text = game.getFeedback();
+    if (text.empty() || text.find("不可通行") != std::string::npos) return;
+    notice = controlHint(text);
+    noticeTime = 2.f;
+}
+
+void HelloWorld::drawPlayerCard(const Player& owner, bool second, float left, float width,
+                                const std::string& held, const std::string& hint)
+{
+    const auto accent = second ? coral : sky;
+    art->drawSolidRect(Vec2(left,39),Vec2(left+width,78),panelColor);
+    art->drawSolidRect(Vec2(left,39),Vec2(left+3,78),Color4F(accent));
+    // 常驻厨师头像，手持栏独立显示食材或餐盘。
+    art->drawSolidCircle(Vec2(left+23,58.5f),16,0,32,navy);
+    icon(second ? "player2_front" : "player1_front",left+23,58.5f,30,30,4);
+    label(second ? "P2" : "P1",left+53,66,12,24,accent);
+    const auto image = owner.getPlate() ? trayArt(*owner.getPlate()) : foodArt(owner.getIngredient());
+    if (!image.empty()) icon(image,left+width/2-8,66,17,17,4);
+    label("手持   "+held,left+width*.75f,66,11,width*.5f-9);
+    const std::string controls = second ? "右Shift 操作    / 丢弃    回车 存取" : "E 操作    Q 丢弃    空格 存取";
+    label(hint.empty() ? controls : hint,left+(width+38)/2,49,10,width-47,hint.empty() ? subtle : accent);
+}
+
+void HelloWorld::drawHelp()
+{
+    art->drawSolidRect(Vec2(36,30),Vec2(444,290),navy);
+    art->drawSolidRect(Vec2(36,287),Vec2(444,290),mint);
+    label("操作说明    ·    已暂停",240,263,18,370);
+    label("P1",218,230,14,120,sky);
+    label(game.isCoop() ? "P2" : "P2（未启用）",355,230,14,145,coral);
+    const char* rows[][3] = {
+        {"移动","W A S D","方向键"}, {"取料","1 / 2 / 3","7 / 8 / 9"},
+        {"操作","E","右 Shift 或 F"}, {"丢弃","Q","斜杠 或 G"}, {"备餐台存取","空格","回车"}
+    };
+    float y = 205;
+    for (const auto& row : rows)
+    {
+        label(row[0],101,y,12,110,subtle);
+        label(row[1],218,y,12,114);
+        label(row[2],355,y,12,143);
+        y -= 23;
+    }
+    label("同菜按下单顺序交付    ·    订单分数为基础分 + 奖励",240,82,11,388,amber);
+    label("H / P 继续      R 重开      M 菜单      N 声音",240,52,12,380);
 }
