@@ -37,6 +37,11 @@ public:
 
 private:
     GameManager game;
+    bool muted=false;
+    float phase=0, frameTime=0, popup=0;
+    float slide[2]={}, shiftX[2]={}, shiftY[2]={};
+    int gained=0;
+    void sound(const std::string& cue);
     cocos2d::Node* panel = nullptr;
     cocos2d::DrawNode* art = nullptr;
     std::vector<cocos2d::Label*> labels;

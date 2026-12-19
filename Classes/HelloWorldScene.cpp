@@ -24,6 +24,16 @@
 #include "HelloWorldScene.h"
 #include <algorithm>
 #include <cmath>
+#include "audio/include/AudioEngine.h"
+using KitchenAudio = cocos2d::experimental::AudioEngine;
+
+void HelloWorld::sound(const std::string& cue)
+{
+    if (muted) return;
+    const auto file="tk_"+cue+".ogg";
+    if (cocos2d::FileUtils::getInstance()->isFileExist(file))
+        KitchenAudio::play2d(file,cue=="music",cue=="music"?.32f:.76f);
+}
 #include "base/CCUserDefault.h"
 
 using cocos2d::Color4F;
@@ -261,6 +271,15 @@ bool HelloWorld::init()
     }
     auto listener = cocos2d::EventListenerKeyboard::create();
     listener->onKeyPressed = [this](EventKeyboard::KeyCode key, cocos2d::Event*) {
+        using K=EventKeyboard::KeyCode;
+        if(key==K::KEY_N || key==K::KEY_CAPITAL_N)
+        {
+            muted=!muted;
+            if(muted) KitchenAudio::stopAll();
+            else sound("music");
+            refresh();
+            return;
+        }
         char input = command(key);
         if (input)
         {
@@ -268,7 +287,56 @@ bool HelloWorld::init()
                 (input == 'V' || input == 'Y');
             const auto previous = saving ? game.serialize() : std::string();
             const auto before = game.getState();
+            const bool active=before==GameState::playing && input!='R';
+            const int score=game.getOrders().getScore();
+            const auto mover=std::string("WASDijkl").find(input);
+            const int id=mover<4?0:1;
+            auto actor=[&]() -> const Player* {
+                return id?game.getKitchen().getPartner():&game.getKitchen().getPlayer();
+            };
+            int row=-1,col=-1;
+            bool washing=false; int heating=0;
+            std::string board,held;
+            auto hands=[&](){
+                auto handText=[](const Player& p){return p.getPlate()?trayArt(*p.getPlate()):foodArt(p.getIngredient());};
+                const auto& k=game.getKitchen();
+                return handText(k.getPlayer())+"|"+(k.getPartner()?handText(*k.getPartner()):"");
+            };
+            auto hot=[&](){
+                const auto& k=game.getKitchen();
+                return int(k.getStove().getIsHeating()) + int(k.getSecondStove().getIsHeating());
+            };
+            if(active){
+                if(mover!=std::string::npos && actor()){
+                    row=actor()->getRow(); col=actor()->getCol();
+                }
+                board=foodArt(game.getKitchen().getBoard().getIngredient());
+                held=hands();
+                heating=hot();
+                washing=game.getKitchen().getPlates().getWasher().isBusy();
+            }
             game.handleKey(input);
+            if(game.getState()==GameState::result && before!=GameState::result)
+                sound(game.getOrders().getScore()>=game.getTarget()?"win":"lose");
+            else if(!active || game.getState()!=GameState::playing){
+                if(before!=game.getState() || input=='B' || input=='T' || input=='R') sound("tap");
+                if(input=='R'||before==GameState::selectLevel||before==GameState::editor)
+                    slide[0]=slide[1]=popup=0;
+            } else if(mover!=std::string::npos){
+                if(row>=0 && actor() && (actor()->getRow()!=row || actor()->getCol()!=col)){
+                    shiftX[id]=float(col-actor()->getCol());
+                    shiftY[id]=float(actor()->getRow()-row);
+                    slide[id]=.105f;
+                }
+            } else {
+                const int points=game.getOrders().getScore()-score;
+                if(points>0){gained=points;popup=.85f;sound("serve");}
+                else if(!washing && game.getKitchen().getPlates().getWasher().isBusy()) sound("wash");
+                else if(hot()>heating) sound("heat");
+                else if(board!=foodArt(game.getKitchen().getBoard().getIngredient()) &&
+                        game.getKitchen().getBoard().getIngredient()) sound("chop");
+                else if(held!=hands()) sound("pick");
+            }
             if (game.getState()==GameState::playing)
             {
                 if (input=='R' || before==GameState::selectLevel || before==GameState::editor)
@@ -287,6 +355,7 @@ bool HelloWorld::init()
         }
     };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, this);
+    sound("music");
     scheduleUpdate();
     refresh();
     return true;
@@ -294,40 +363,38 @@ bool HelloWorld::init()
 
 void HelloWorld::update(float dt)
 {
-    if (game.getState() != GameState::playing)
-    {
+    const auto state=game.getState();
+    if(state!=GameState::playing && state!=GameState::menu) return;
+    phase+=dt;
+    frameTime+=dt;
+    if(state==GameState::menu){
+        if(frameTime>=.05f){frameTime=0;refresh();}
         return;
     }
-    const auto& washer = game.getKitchen().getPlates().getWasher();
-    const auto beforeWash = std::ceil(washer.getRemaining());
-    // 分批到单的计时可能与关卡秒数错开，奖励降档时立即刷新卡片。
-    const auto pendingBonus = [this]() {
-        int total = 0;
-        for (const auto& order : game.getOrders().getOrders())
-        {
-            total += order.getSpecialBonus();
-        }
-        return total;
+    for(auto& t:slide) t=(std::max)(0.f,t-dt);
+    popup=(std::max)(0.f,popup-dt);
+    const auto& orders=game.getOrders();
+    const auto count=orders.getOrders().size();
+    const int expired=orders.getExpiredCount();
+    auto stage=[](const CookingStation& st){
+        auto item=st.getIngredient();
+        return !item?0:item->getState()==IngredientState::burnt?3:
+            item->getState()==IngredientState::cooked?2:1;
     };
-    const int beforeBonus = pendingBonus();
-    const auto beforeCount = game.getOrders().getOrders().size();
+    const auto& k=game.getKitchen();
+    int a=stage(k.getStove()), b=stage(k.getSecondStove());
+    float remaining=game.getRemainingTime();
     game.update(dt);
-
-    const auto& stove = game.getKitchen().getStove();
-    const auto& right = game.getKitchen().getSecondStove();
-    const int progress = static_cast<int>(100 * stove.getProgress());
-    const int seconds = static_cast<int>(std::ceil(game.getRemainingTime()));
-    const int burnSeconds = static_cast<int>(std::ceil(stove.getTimeUntilBurn()));
-
-    if (game.getState() != GameState::playing || beforeWash != std::ceil(washer.getRemaining()) ||
-        beforeCount != game.getOrders().getOrders().size() || beforeBonus != pendingBonus() ||
-        progress != lastProgress ||
-        static_cast<int>(100 * right.getProgress()) != lastRight ||
-        static_cast<int>(std::ceil(right.getTimeUntilBurn())) != lastRightBurn ||
-        seconds != lastSecond || burnSeconds != lastBurnSeconds)
-    {
-        refresh();
+    if(game.getState()==GameState::result){
+        sound(orders.getScore()>=game.getTarget()?"win":"lose");
+        refresh();return;
     }
+    const int left=stage(k.getStove()), right=stage(k.getSecondStove());
+    if(expired!=orders.getExpiredCount() || (left==3&&a!=3) || (right==3&&b!=3)
+       || (remaining>10 && game.getRemainingTime()<=10)) sound("late");
+    else if((left==2&&a!=2)||(right==2&&b!=2)) sound("ready");
+    else if(count<orders.getOrders().size()) sound("order");
+    if(frameTime>=1.f/30){frameTime=0;refresh();}
 }
 
 void HelloWorld::label(const std::string& text, float x, float y, float size, float width)
@@ -335,7 +402,7 @@ void HelloWorld::label(const std::string& text, float x, float y, float size, fl
     if (text.empty()) return;
     if (used == labels.size())
     {
-        auto node = cocos2d::Label::createWithSystemFont(" ", "Microsoft YaHei", 24);
+        auto node = cocos2d::Label::createWithSystemFont(" ", "Microsoft YaHei", 40);
         panel->addChild(node, 7);
         labels.push_back(node);
     }
@@ -344,7 +411,7 @@ void HelloWorld::label(const std::string& text, float x, float y, float size, fl
     node->setString(text);
     node->setPosition(x, y);
     float w = node->getContentSize().width;
-    node->setScale(w > 0 ? (std::min)(size/24.f, width/w) : size/24.f);
+    node->setScale(w > 0 ? (std::min)(size/40.f, width/w) : size/40.f);
 }
 
 // 以纹理、图集格和层级为键复用节点。资源缺失时交给文字绘制。
@@ -429,34 +496,60 @@ void HelloWorld::refresh()
         drawKitchen();
         return;
     }
-    art->drawSolidRect(Vec2(42,48),Vec2(438,272),Color4F(.045f,.135f,.17f,.95f));
-    icon("decoration",42,65,59,54,2);
-    icon("decoration",436,65,59,54,2);
-    art->drawSolidRect(Vec2(42,268),Vec2(438,272),mint);
-    if (state == GameState::menu)
-    {
-        icon("player1_front",119,228,61,61,2);
-        icon("player2_front",361,228,61,61,2);
-        label("限时餐厅",240,236,26,360);
-        label(game.isCoop() ? "B  模式 · 双人协作" : "B  模式 · 单人",240,196,16,365);
-        label(game.hasCombo() ? "T  连单奖励 · 开启（20 秒）" : "T  连单奖励 · 关闭",240,164,14,360);
-        label("E  选择关卡      L  关卡编辑器",240,126,17,370);
-        label("P1   WASD  移动    E  操作    Q 丢弃   空格存取   123 取料",240,92,12,375);
-        label("P2  方向键移动   右Shift 操作   / 丢弃   回车存取   789 取料",240,67,12,375);
-    }
-    else if (state == GameState::selectLevel)
-    {
-        label(game.isCoop()?"双人厨房":"单人厨房",240,243,19,350);
-        for (int number = 1; number <= 4; ++number)
-        {
-            const auto info = game.levelSummary(number);
-            const std::string name = info.custom ? "自定义厨房" : info.name;
-            label(to_string(number) + "   " + name + "   " + to_string(info.rows) + "×" +
-                  to_string(info.cols) + "   " + to_string(info.seconds) + " 秒   目标 " +
-                  to_string(info.target) + " 分", 240, 238 - number * 34, 15, 365);
+    const Color4F pine(.045f,.185f,.175f,.98f),gold(.99f,.74f,.32f,1);
+    const Color4F sea(.085f,.32f,.30f,1),clay(.77f,.265f,.115f,1);
+    auto box=[&](float x,float y,float w,float h,float r,Color4F fill){
+        float l=x-w/2,b=y-h/2;
+        art->drawSolidRect(Vec2(l+r,b),Vec2(l+w-r,b+h),fill);
+        art->drawSolidRect(Vec2(l,b+r),Vec2(l+w,b+h-r),fill);
+        for(float cx:{l+r,l+w-r}) for(float cy:{b+r,b+h-r})
+            art->drawSolidCircle(Vec2(cx,cy),r,0,20,fill);
+    };
+    box(240,157,398,254,17,navy);
+    box(240,161,398,254,17,gold);
+    box(240,161,394,250,16,pine);
+    icon("decoration",43,48,48,48,2);
+    icon("decoration",437,48,48,48,2);
+    label(muted?"N   开启声音":"N   静音",240,48,10,115);
+    if(state==GameState::menu){
+        float bob=2.3f*std::sin(phase*3);
+        icon("player1_front",116,244+bob,65,65,2);
+        icon("player2_front",364,244-bob,65,65,2);
+        label("限时餐厅",240,251,27,178);
+        label("T I M E   K I T C H E N",240,226,10,166);
+        box(155,194,162,29,8,sea);
+        box(325,194,162,29,8,sea);
+        label(game.isCoop()?"B    双人协作":"B    单人模式",155,194,14,150);
+        label(game.hasCombo()?"T   连单开启 · 20 秒":"T    连单关闭",325,194,13,151);
+        box(155,150,164,41,11,gold);
+        box(155,150,161,38,10,clay);
+        box(325,150,162,39,10,Color4F(.1f,.42f,.37f,1));
+        label("E   选择关卡",155,150,17,147);
+        label("L   关卡编辑器",325,150,15,148);
+        box(240,93,352,58,9,navy);
+        for(int i=0;i<2;++i){
+            float y=105-24*i;
+            box(89,y,31,18,5,i?clay:Color4F(.14f,.38f,.69f,1));
+            label(i?"P2":"P1",89,y,11,25);
+            label(i?"方向键移动   右Shift 操作   / 丢弃   回车存取   789 取料":
+                    "WASD 移动   E 操作   Q 丢弃   空格存取   123 取料",258,y,11,293);
         }
-        label(game.levelSummary(4).custom ? "4 自定义存档    5 默认第四关 10×12    M 返回" :
-              "按 1 到 4 选关     M 返回",240,67,13,355);
+    }
+    else if(state==GameState::selectLevel){
+        label(game.isCoop()?"双人厨房  ·  选择关卡":"单人厨房  ·  选择关卡",240,263,18,326);
+        const char* dishes[]={"salad","steak","hot_duo","steak_mash"};
+        for(int i=0;i<4;++i){
+            auto info=game.levelSummary(i+1);
+            float x=151+178*(i%2),y=209-83*(i/2);
+            box(x,y,170,75,10,sea);
+            box(x-61,y+19,28,22,6,clay);
+            label(to_string(i+1),x-61,y+19,14,22);
+            icon(dishes[i],x-58,y-13,44,42,2);
+            label(info.custom?"自定义厨房":info.name,x+21,y+19,15,112);
+            label(to_string(info.rows)+"×"+to_string(info.cols)+"   /   "+to_string(info.seconds)+" 秒",x+21,y-2,11,110);
+            label("目标  "+to_string(info.target)+" 分",x+21,y-21,12,110);
+        }
+        label(game.levelSummary(4).custom?"1–3  常规关卡     4  自定义     5  默认第四关     M  返回":"数字键 1–4  进入关卡      M  返回",240,69,11,344);
     }
     else if (state == GameState::paused)
     {
@@ -532,6 +625,8 @@ void HelloWorld::drawKitchen()
             detail += requirement(req);
         }
         label(detail,398,top-33,12,138);
+        const float fraction=(std::max)(0.f,(std::min)(1.f,time/(std::max)(.01f,order.getDuration())));
+        art->drawSolidRect(Vec2(287,top-46),Vec2(287+185*fraction,top-44),time<=10?red:accent);
         top -= 50;
     }
     float wait = game.getNextOrderDelay();
@@ -665,6 +760,15 @@ void HelloWorld::drawKitchen()
             if ((cell == 'H' || cell == 'J') && burner.getIngredient())
                 marks->drawSolidRect(Vec2(x-w,y-h),Vec2(x-w+2*w*burner.getProgress(),y-h+2),
                     burner.getIngredient()->getState() == IngredientState::cooked ? orange : mint);
+            if(((cell=='H'||cell=='J') && burner.getIngredient()) || (cell=='W'&&washer.isBusy())){
+                const bool wash=cell=='W';
+                const bool burnt=!wash && burner.getIngredient()->getState()==IngredientState::burnt;
+                for(int q=0;q<3;++q){
+                    float t=std::fmod(phase*1.35f+q/3.f,1.f);
+                    marks->drawSolidCircle(Vec2(x-4+q*4+2*std::sin(6*t),y+h*(.42f+.72f*t)),
+                        1+t,0,10,burnt?Color4F(.17f,.11f,.1f,1-t):Color4F(wash?.36f:1.f,.94f,1,1-t));
+                }
+            }
             if (partner && ((peer.row == r && peer.col == c) ||
                 (peerCounter.row == r && peerCounter.col == c)))
                 marks->drawSolidRect(Vec2(x-w,y-h-2),Vec2(x+w,y-h),orange);
@@ -677,6 +781,9 @@ void HelloWorld::drawKitchen()
     }
     auto chef=[&](const Player& owner,int i) {
         float x=centerX(owner.getCol()),y=centerY(owner.getRow());
+        float f=slide[i]/.105f;
+        x+=shiftX[i]*dx*f*f;
+        y+=shiftY[i]*dy*f*f+2.2f*std::sin(f*3.14159f);
         float sz=(std::min)(dx,dy);
         std::string name=i?"player2_":"player1_";
         if (!icon(name+facing[i],x,y,sz,sz,4))
@@ -687,6 +794,11 @@ void HelloWorld::drawKitchen()
         auto item=owner.getPlate()?trayArt(*owner.getPlate()):foodArt(owner.getIngredient());
         if (!item.empty()) icon(item,x+sz*.29f,y-sz*.22f,sz*.55f,sz*.55f,6);
     };
+    if(popup>0){
+        float y=234+28*(.85f-popup);
+        marks->drawSolidRect(Vec2(89,y-10),Vec2(191,y+10),Color4F(.04f,.37f,.27f,.96f));
+        label("+"+to_string(gained)+" 分"+(game.hasCombo() && orders.getStreak()>1?"   连单 ×"+to_string(orders.getStreak()):""),140,y,13,96);
+    }
     chef(player,0);
     if (partner) chef(*partner,1);
     const auto describePlate = [](const Plate* tray) {

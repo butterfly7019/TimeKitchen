@@ -14,6 +14,7 @@ private:
 public:
     Order(const Recipe& recipe, float seconds, int reward, OrderKind kind = OrderKind::normal);
     const Recipe& getRecipe() const;
+    float getDuration() const { return duration; }
     float getRemainingTime() const;
     OrderKind getKind() const { return kind; }
     int getBaseReward() const { return baseReward; }
