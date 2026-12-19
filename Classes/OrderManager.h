@@ -28,6 +28,8 @@ public:
     int getExpiredCount() const { return static_cast<int>(expiredRecipes.size()); }
 
     void setCombo(bool enabled) { scoring.setCombo(enabled); }
+    int getSpecialTotal() const { return scoring.getSpecialTotal(); }
+    int getLastSpecialBonus() const { return scoring.getLastSpecialBonus(); }
     int getScore() const { return scoring.getScore(); }
     int getStreak() const { return scoring.getStreak(); }
     int getBonus() const { return scoring.getBonus(); }

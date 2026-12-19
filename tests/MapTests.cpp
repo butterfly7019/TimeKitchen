@@ -372,6 +372,54 @@ int main(int argc, char** argv)
         CHECK(game.getKitchen().getPlayer().getIngredient());
         CHECK(game.getKitchen().getPlates().getCleanCount() == 2);
     }
+    else if (scenario == "special_levels")
+    {
+        // 第一关沿用原规则，第三关的第二张双烤餐从到单时刻开始计时。
+        press("E1");
+        for (const auto& order : game.getOrders().getOrders())
+        {
+            CHECK(order.getKind() == OrderKind::normal);
+        }
+        press("ME3");
+        game.update(32);
+        const auto& active = game.getOrders().getOrders();
+        CHECK(active.size() == 3 && active.back().getKind() == OrderKind::vip);
+        CHECK(active.back().getRemainingTime() == 108 && active.back().getReward() == 55);
+        CHECK(active.front().getReward() == 40);
+        game.update(27);
+        // 第55秒又到了一张沙拉单，原来的双烤餐仍在第三位。
+        CHECK(active.size() == 4 && active.back().getKind() == OrderKind::normal);
+        CHECK(active[2].getKind() == OrderKind::vip && active[2].getReward() == 50);
+    }
+    else if (scenario == "special_delivery")
+    {
+        // 第二关实际取菜、切配、装盘、出餐，验证得分与餐盘回收。
+        press("E2WAA1SEEWDDDDSEEWE");
+        CHECK(game.getOrders().getScore() == 20);
+        CHECK(game.getOrders().getSpecialTotal() == 10);
+        CHECK(game.getFeedback().find("特殊单 +10") != std::string::npos);
+        CHECK(game.getKitchen().getPlates().getDirtyCount() == 1);
+        press("R");
+        game.update(45);
+        press("WAA1SEEWDDDDSEEWE");
+        CHECK(game.getOrders().getScore() == 10 && game.getOrders().getSpecialTotal() == 0);
+    }
+    else if (scenario == "special_time")
+    {
+        // 关闭连击不关闭特殊单，暂停和重开分别冻结、恢复奖励。
+        press("TE4");
+        const auto& active = game.getOrders().getOrders();
+        CHECK(!game.hasCombo() && active.size() == 2);
+        CHECK(active[0].getReward() == 45 && active[1].getReward() == 20);
+        press("P");
+        game.update(50);
+        CHECK(active[0].getReward() == 45 && active[1].getReward() == 20);
+        press("P");
+        game.update(40);
+        CHECK(active[0].getReward() == 40 && active[1].getReward() == 10);
+        press("R");
+        CHECK(active.size() == 2 && active[0].getReward() == 45);
+    }
     else return 2;
     return 0;
 }

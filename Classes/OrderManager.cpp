@@ -48,7 +48,7 @@ bool OrderManager::completeOrder(Plate& plate)
         return false;
     }
 
-    scoring.recordDelivery(match->getReward());
+    scoring.recordDelivery(match->getBaseReward(), match->getSpecialBonus());
     ++completedCount;
     orders.erase(match);
     plate.clear();

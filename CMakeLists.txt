@@ -66,6 +66,7 @@ list(APPEND GAME_SOURCE
      Classes/PlateManager.cpp
      Classes/Recipe.cpp
      Classes/Order.cpp
+     Classes/RewardPolicy.cpp
      Classes/OrderManager.cpp
      Classes/DeliveryStation.cpp
      Classes/DishFeedback.cpp
@@ -90,6 +91,7 @@ list(APPEND GAME_HEADER
      Classes/PlateManager.h
      Classes/Recipe.h
      Classes/Order.h
+     Classes/RewardPolicy.h
      Classes/OrderManager.h
      Classes/ScoreManager.h
      Classes/DeliveryStation.h

@@ -16,8 +16,10 @@ namespace
         float timeoutSeconds;
         int reward;
         float arrival;
-        OrderConfig(const Recipe& dish, float seconds, int points, float at = 0)
-            : recipe(dish), timeoutSeconds(seconds), reward(points), arrival(at) {}
+        OrderKind kind;
+        OrderConfig(const Recipe& dish, float seconds, int points, float at = 0,
+                    OrderKind kind = OrderKind::normal)
+            : recipe(dish), timeoutSeconds(seconds), reward(points), arrival(at), kind(kind) {}
     };
 
     struct LevelConfig
@@ -66,7 +68,7 @@ namespace
             "#######",
         },
         {
-            {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 90.0f, 10},
+            {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 90.0f, 10, 0, OrderKind::rush},
             {Recipe("肉排", {{Type::meat, State::cooked}}), 120.0f, 20},
             {Recipe("拼盘", {{Type::potato, State::cooked},
                              {Type::vegetable, State::chopped}}), 150.0f, 30},
@@ -82,7 +84,7 @@ namespace
         {
             {hotDuo, 95, 40},
             {Recipe("肉排", {{Type::meat, State::cooked}}), 65, 20, 12},
-            {hotDuo, 108, 40, 32},
+            {hotDuo, 108, 40, 32, OrderKind::vip},
             {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 60, 10, 55},
         },
     };
@@ -91,8 +93,8 @@ namespace
         180, 75, 2, 5.0f,
         {"#######","#ICHPO#","#.....#","#..S..#","#W.X..#","#######"},
         {
-            {Recipe("土豆泥", {{Type::potato, State::mashed}}), 100, 30},
-            {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 80, 10},
+            {Recipe("土豆泥", {{Type::potato, State::mashed}}), 100, 30, 0, OrderKind::vip},
+            {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 80, 10, 0, OrderKind::rush},
             {Recipe("肉排", {{Type::meat, State::cooked}}), 100, 20, 15},
             {Recipe("肉排配薯泥", {{Type::meat, State::cooked},
                                     {Type::potato, State::mashed}}), 145, 50, 35}
@@ -158,7 +160,7 @@ void GameManager::releaseOrders()
     while (nextOrder < list.size() && getNextOrderDelay() <= 0)
     {
         const auto& spec = list[nextOrder++];
-        orders.addOrder(Order(spec.recipe, spec.timeoutSeconds, spec.reward));
+        orders.addOrder(Order(spec.recipe, spec.timeoutSeconds, spec.reward, spec.kind));
         feedback = "新订单：" + spec.recipe.getName();
     }
 }
@@ -254,8 +256,13 @@ void GameManager::handleKey(char key)
     feedback = kitchen->act(key, layout, orders, second);
     if (second) { std::replace(feedback.begin(),feedback.end(), 'E', 'F'); std::replace(feedback.begin(),feedback.end(), 'Q', 'G'); }
     if (coop && !feedback.empty()) feedback = (second ? "P2 " : "P1 ") + feedback;
-    if (orders.getCompletedCount() > before && orders.getLastBonus())
-        feedback += "  连单 +" + std::to_string(orders.getLastBonus());
+    if (orders.getCompletedCount() > before)
+    {
+        if (orders.getLastSpecialBonus())
+            feedback += "  特殊单 +" + std::to_string(orders.getLastSpecialBonus());
+        if (orders.getLastBonus())
+            feedback += "  连单 +" + std::to_string(orders.getLastBonus());
+    }
     if (allResolved()) state = GameState::result;
 }
 

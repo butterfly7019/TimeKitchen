@@ -225,6 +225,78 @@ int main(int argc, char** argv)
         add(plate, {Type::meat, State::burnt});
         CHECK(orders.inspect(plate).status == DishStatus::burnt);
     }
+    else if (scenario == "rush")
+    {
+        // 恰好剩一半时奖励消失，但仍可按基础分交付。
+        Order rush(salad, 90, 10, OrderKind::rush);
+        rush.update(44.5f);
+        CHECK(rush.getReward() == 20);
+        rush.update(0.5f);
+        CHECK(rush.getReward() == 10);
+        CHECK(orders.addOrder(rush));
+        add(plate);
+        CHECK(deliver() == DeliveryResult::success);
+        CHECK(orders.getScore() == 10 && orders.getSpecialTotal() == 0);
+    }
+    else if (scenario == "vip")
+    {
+        // 各档边界采用剩余时间严格大于阈值的规则。
+        Order vip(salad, 100, 30, OrderKind::vip);
+        for (int bonus : {15, 10, 5, 0})
+        {
+            CHECK(vip.getSpecialBonus() == bonus);
+            CHECK(vip.getReward() == 30 + bonus);
+            vip.update(25);
+        }
+        CHECK(vip.isExpired() && vip.getReward() == 0);
+        CHECK(!orders.addOrder(vip));
+    }
+    else if (scenario == "special_fifo")
+    {
+        // 同菜按下单顺序结算，不能跳过先到的普通单领取高额奖励。
+        orders.setCombo(false);
+        orders.addOrder(Order(salad, 90, 10));
+        orders.addOrder(Order(salad, 100, 10, OrderKind::vip));
+        add(plate);
+        CHECK(deliver() == DeliveryResult::success);
+        CHECK(orders.getScore() == 10 && orders.getSpecialTotal() == 0);
+        CHECK(orders.getOrders().front().getKind() == OrderKind::vip);
+        orders.update(25);
+        add(plate);
+        CHECK(deliver() == DeliveryResult::success);
+        CHECK(orders.getScore() == 30 && orders.getSpecialTotal() == 10);
+        CHECK(orders.getBonus() == 0);
+    }
+    else if (scenario == "special_combo")
+    {
+        // 特殊奖励和连单独立累计，重复预检不会得分。
+        orders.addOrder(Order(salad, 90, 10, OrderKind::rush));
+        orders.addOrder(Order(salad, 100, 10, OrderKind::vip));
+        add(plate);
+        CHECK(orders.inspect(plate).status == DishStatus::ready);
+        CHECK(orders.getScore() == 0);
+        CHECK(deliver() == DeliveryResult::success);
+        CHECK(orders.getLastSpecialBonus() == 10);
+        add(plate);
+        CHECK(deliver() == DeliveryResult::success);
+        CHECK(orders.getScore() == 50);
+        CHECK(orders.getBonus() == 5 && orders.getSpecialTotal() == 25);
+        orders.reset();
+        CHECK(orders.getSpecialTotal() == 0 && orders.getLastSpecialBonus() == 0);
+        CHECK(orders.getScore() == 0 && orders.getBonus() == 0);
+    }
+    else if (scenario == "special_failure")
+    {
+        orders.addOrder(Order(salad, 30, 10, OrderKind::vip));
+        add(plate, potato);
+        CHECK(deliver() == DeliveryResult::wrongDish);
+        CHECK(orders.getSpecialTotal() == 0 && orders.getScore() == 0);
+        orders.update(30);
+        plate.clear();
+        add(plate);
+        CHECK(deliver() == DeliveryResult::expired);
+        CHECK(orders.getSpecialTotal() == 0 && orders.getScore() == 0);
+    }
     else
         return 2;
     return 0;

@@ -32,7 +32,7 @@ public:
         }
     }
 
-    void recordDelivery(int reward)
+    void recordDelivery(int baseReward, int specialBonus)
     {
         if (comboEnabled)
         {
@@ -42,7 +42,9 @@ public:
             comboTime = kComboWindowSeconds;
             bonus += lastBonus;
         }
-        score += reward + lastBonus;
+        lastSpecialBonus = specialBonus;
+        specialTotal += specialBonus;
+        score += baseReward + specialBonus + lastBonus;
     }
 
     void reset()
@@ -50,8 +52,12 @@ public:
         breakCombo();
         score = 0;
         bonus = 0;
+        specialTotal = 0;
+        lastSpecialBonus = 0;
     }
 
+    int getSpecialTotal() const { return specialTotal; }
+    int getLastSpecialBonus() const { return lastSpecialBonus; }
     int getScore() const { return score; }
     int getStreak() const { return streak; }
     int getBonus() const { return bonus; }
@@ -64,6 +70,8 @@ private:
 
     bool comboEnabled = true;
     int score = 0;
+    int specialTotal = 0;
+    int lastSpecialBonus = 0;
     int streak = 0;
     int bonus = 0;
     int lastBonus = 0;

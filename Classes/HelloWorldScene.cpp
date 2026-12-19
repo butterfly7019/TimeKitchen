@@ -207,6 +207,17 @@ void HelloWorld::update(float dt)
     }
     const auto& washer = game.getKitchen().getPlates().getWasher();
     const auto beforeWash = std::ceil(washer.getRemaining());
+    // 分批到单的计时可能与关卡秒数错开，奖励降档时立即刷新卡片。
+    const auto pendingBonus = [this]() {
+        int total = 0;
+        for (const auto& order : game.getOrders().getOrders())
+        {
+            total += order.getSpecialBonus();
+        }
+        return total;
+    };
+    const int beforeBonus = pendingBonus();
+    const auto beforeCount = game.getOrders().getOrders().size();
     game.update(dt);
 
     const auto& stove = game.getKitchen().getStove();
@@ -216,6 +227,7 @@ void HelloWorld::update(float dt)
     const int burnSeconds = static_cast<int>(std::ceil(stove.getTimeUntilBurn()));
 
     if (game.getState() != GameState::playing || beforeWash != std::ceil(washer.getRemaining()) ||
+        beforeCount != game.getOrders().getOrders().size() || beforeBonus != pendingBonus() ||
         progress != lastProgress ||
         static_cast<int>(100 * right.getProgress()) != lastRight ||
         static_cast<int>(std::ceil(right.getTimeUntilBurn())) != lastRightBurn ||
@@ -310,6 +322,10 @@ void HelloWorld::refresh()
         {
             label("备餐台存取食材    P1 空格    P2 回车", 240, 132, 13, 370);
         }
+        else
+        {
+            label("加急：前半程 +10    VIP：每过 1/4 时限由 +15 降 5 分", 240, 132, 12, 370);
+        }
         label("P1 操作 E 取料 123    P2 操作 F 取料 789", 240, 107, 14, 370);
         label("加热 5 秒成熟，继续 3 秒烧焦",240,77,14,370);
     }
@@ -321,7 +337,10 @@ void HelloWorld::refresh()
               + " / " + to_string(game.getTarget()),240,179,19,360);
         label("完成 " + to_string(orders.getCompletedCount()) + " 单    超时 " +
               to_string(orders.getExpiredCount()) + " 单",240,143,16,350);
-        label("连单奖励 +" + to_string(orders.getBonus()) + "    " + game.getFeedback(),240,110,12,370);
+        const int base = orders.getScore() - orders.getBonus() - orders.getSpecialTotal();
+        label("基础 " + to_string(base) + "   特殊单 +" + to_string(orders.getSpecialTotal()) +
+              "   连单 +" + to_string(orders.getBonus()), 240, 117, 13, 370);
+        label(game.getFeedback(), 240, 96, 11, 370);
         label("R 重新开始     M 主菜单",240,73,15,360);
     }
 }
@@ -345,15 +364,21 @@ void HelloWorld::drawKitchen()
     label("第 " + to_string(game.getLevel()) + " 关     剩余 " + to_string(lastSecond) +
           " 秒     得分 " + to_string(orders.getScore()) + " / " + to_string(game.getTarget()),
           143,300,15,265);
-    label("当前订单  /  同菜按下单顺序",376,300,14,181);
+    label("同菜按下单顺序 · 基础+奖励",376,300,14,181);
     float top = 280;
     for (const auto& order : orders.getOrders())
     {
         const auto& recipe = order.getRecipe();
         float time = order.getRemainingTime();
         art->drawSolidRect(Vec2(284,top-46), Vec2(472,top),panelColor);
-        art->drawSolidRect(Vec2(284,top-46), Vec2(287,top),time <= 10 ? red : mint);
-        label(recipe.getName() + "   +" + to_string(order.getReward()) + " 分     " +
+        const bool rush = order.getKind() == OrderKind::rush;
+        const bool vip = order.getKind() == OrderKind::vip;
+        const Color4F accent = vip ? Color4F(0.70f, 0.54f, 1.f, 1.f) : rush ? orange : mint;
+        art->drawSolidRect(Vec2(284,top-46), Vec2(287,top),time <= 10 ? red : accent);
+        const std::string tag = rush ? "加急 " : vip ? "VIP " : "";
+        std::string points = to_string(order.getBaseReward());
+        if (rush || vip) points += "+" + to_string(order.getSpecialBonus());
+        label(tag + recipe.getName() + "   " + points + " 分   " +
             to_string(static_cast<int>(std::ceil(time))) + " 秒",378,top-13,13,177);
         std::string detail;
         for (const auto& req : recipe.getRequirements())
