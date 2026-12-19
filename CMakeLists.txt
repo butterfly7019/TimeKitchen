@@ -63,6 +63,7 @@ list(APPEND GAME_SOURCE
      Classes/CookingStation.cpp
      Classes/PlatingStation.cpp
      Classes/Plate.cpp
+     Classes/PlateManager.cpp
      Classes/Recipe.cpp
      Classes/Order.cpp
      Classes/OrderManager.cpp
@@ -85,6 +86,7 @@ list(APPEND GAME_HEADER
      Classes/CookingStation.h
      Classes/PlatingStation.h
      Classes/Plate.h
+     Classes/PlateManager.h
      Classes/Recipe.h
      Classes/Order.h
      Classes/OrderManager.h

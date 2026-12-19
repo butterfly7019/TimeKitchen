@@ -16,7 +16,7 @@ endforeach()
 
 add_executable(map_tests MapTests.cpp
     ${core}/KitchenMap.cpp ${core}/MapValidator.cpp ${core}/GameManager.cpp
-    ${core}/Player.cpp ${core}/PlayerInteraction.cpp ${core}/IngredientSource.cpp
+    ${core}/PlateManager.cpp ${core}/Player.cpp ${core}/PlayerInteraction.cpp ${core}/IngredientSource.cpp
     ${core}/IngredientRuleManager.cpp ${core}/Ingredient.cpp ${core}/Plate.cpp
     ${core}/WorkStation.cpp ${core}/ChoppingStation.cpp ${core}/CookingStation.cpp
     ${core}/PlatingStation.cpp ${core}/Recipe.cpp ${core}/Order.cpp
@@ -27,6 +27,7 @@ if(MSVC)
     target_compile_options(map_tests PRIVATE /utf-8)
 endif()
 foreach(scenario levels delivery coop editor storage invalid shift
-                 counter_slots counter_handoff counter_cooking counter_plate counter_reach)
+                 counter_slots counter_handoff counter_cooking counter_plate counter_reach
+                 wash_cycle wash_discard wash_coop wash_wrong wash_config wash_legacy wash_timeout)
     add_test(NAME map_${scenario} COMMAND map_tests ${scenario})
 endforeach()

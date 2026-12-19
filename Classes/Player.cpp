@@ -69,8 +69,5 @@ bool Player::discard()
         ingredient.reset();
         return true;
     }
-    if (!plate)
-        return false;
-    plate->clear();
-    return true;
+    return false;
 }

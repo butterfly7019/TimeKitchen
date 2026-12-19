@@ -9,7 +9,7 @@ std::string MapValidator::check(const KitchenMap& map, int level)
     {
         return "地图必须是带外围墙的矩形";
     }
-    std::string required = "SICHPO";
+    std::string required = "SICHPOW";
     if (level == 3) required += 'J';
     if (level == 4) required += 'X';
 
@@ -83,6 +83,35 @@ std::string MapValidator::check(const KitchenMap& map, int level)
     if (required.find_first_not_of(access, 1) != std::string::npos)
     {
         return "有工位无法选中，请调整周围站位";
+    }
+    return {};
+}
+
+KitchenMap MapValidator::upgradeWorkshop(const KitchenMap& oldMap)
+{
+    if (!oldMap.isRectangular()) return {};
+    KitchenMap::Grid cells(oldMap.rows(), std::string(oldMap.cols(), '#'));
+    for (int r = 0; r < oldMap.rows(); ++r)
+    {
+        for (int c = 0; c < oldMap.cols(); ++c)
+        {
+            cells[r][c] = oldMap.tile(r, c);
+        }
+    }
+    // 若空地均会阻断通路，再尝试替换内部墙体。失败时不覆盖存档。
+    for (char original : {'.', '#'})
+    {
+        for (int r = oldMap.rows() - 2; r >= 1; --r)
+        {
+            for (int c = 1; c < oldMap.cols() - 1; ++c)
+            {
+                if (cells[r][c] != original) continue;
+                cells[r][c] = 'W';
+                KitchenMap candidate(cells);
+                if (check(candidate, 4).empty()) return candidate;
+                cells[r][c] = original;
+            }
+        }
     }
     return {};
 }

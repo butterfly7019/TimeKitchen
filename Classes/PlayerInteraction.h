@@ -4,6 +4,7 @@
 #include <map>
 #include <utility>
 #include "PrepCounter.h"
+#include "PlateManager.h"
 
 #include "Player.h"
 #include "ChoppingStation.h"
@@ -26,12 +27,12 @@ private:
     // 两名玩家共用同一组台面，重开时随本局交互对象一起释放。
     std::map<std::pair<int, int>, PrepCounter> counters;
     std::string useCounter(Player& player, const StationTarget& target);
-    std::unique_ptr<Plate> plate{new Plate};
+    PlateManager plates;
     std::string processAt(Player& player, WorkStation& station, bool heating);
 
 public:
-    PlayerInteraction(int spawnRow, int spawnCol)
-        : first(spawnRow, spawnCol) {}
+    PlayerInteraction(int spawnRow, int spawnCol, int plateCount, float washSeconds)
+        : first(spawnRow, spawnCol), plates(plateCount, washSeconds) {}
     void addPartner(int row, int col) { partner.reset(new Player(row,col)); }
     const Player* getPartner() const { return partner.get(); }
 
@@ -41,14 +42,15 @@ public:
 
     const Ingredient* getCounterItem(int row, int col) const;
     const Player& getPlayer() const { return first; }
-    const Plate& getPlate() const { return plate ? *plate : (first.getPlate() ? *first.getPlate() : *partner->getPlate()); }
+    const PlateManager& getPlates() const { return plates; }
     const ChoppingStation& getBoard() const { return board; }
     const CookingStation& getStove() const { return stove; }
     const CookingStation& getSecondStove() const { return secondStove; }
-    void update(float dt)
+    bool update(float dt)
     {
         stove.update(dt, rules);
         secondStove.update(dt, rules);
+        return plates.update(dt);
     }
     std::string act(char key, const KitchenMap& layout, OrderManager& orders, bool second = false);
 };

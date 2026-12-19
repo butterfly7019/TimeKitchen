@@ -58,8 +58,15 @@ std::string PlayerInteraction::act(char key, const KitchenMap& layout,
     const Player* other = second ? &first : partner.get();
     if (key == 'Q')
     {
-        if (player.getPlate() && !player.getPlate()->getIngredientCount()) return "餐盘已空";
-        return player.discard() ? "已丢弃，空盘可在装盘台放回" : "手中没有物品";
+        if (player.getPlate())
+        {
+            if (!player.getPlate()->getIngredientCount()) return "空盘请放回装盘台";
+            std::unique_ptr<Plate> discarded;
+            player.putPlate(discarded);
+            plates.returnDirty(std::move(discarded));
+            return "盘中食物已丢弃，脏盘已送至洗碗台";
+        }
+        return player.discard() ? "已丢弃食材" : "手中没有物品";
     }
     int dr = (key == 'S') - (key == 'W');
     int dc = (key == 'D') - (key == 'A');
@@ -94,29 +101,45 @@ std::string PlayerInteraction::act(char key, const KitchenMap& layout,
     if (cell == 'J') return processAt(player, secondStove, true);
     if (cell == 'C' || cell == 'H')
         return cell == 'C' ? processAt(player, board, false) : processAt(player, stove, true);
+    if (cell == 'W')
+    {
+        switch (plates.startWashing())
+        {
+        case WashResult::started: return "开始洗碗，可以离开处理其他工作";
+        case WashResult::busy: return "洗碗台正在工作";
+        case WashResult::noDirtyPlate: return "暂无脏盘";
+        }
+    }
     if (cell == 'P')
     {
-        if (player.getPlate()) return player.putPlate(plate) ? "已放回餐盘" : "台面已满";
-        if (!plate) return "餐盘在队友手中";
-        if (player.isEmpty()) return player.takePlate(plate) ? "已端盘" : "没有餐盘";
-        if (!plate || !player.putIngredient(table)) return "装盘台不可用";
+        if (player.getPlate()) return plates.putBack(player) ? "已放回餐盘" : "装盘台已有菜品";
+        if (!plates.canPlate())
+        {
+            if (plates.getDirtyCount()) return "没有净盘，请到洗碗台按 E";
+            if (plates.getWasher().isBusy()) return "没有净盘，请等待清洗完成";
+            return "餐盘都在使用中，请先归还或交付";
+        }
+        if (player.isEmpty()) return plates.serve(player) ? "已端盘" : "没有餐盘";
+        if (!player.putIngredient(table)) return "装盘台不可用";
         if (!table.process(rules))
         {
             player.takeIngredient(table);
             return "未加工完成或已烧焦，无法装盘";
         }
         auto item = table.takeIngredient();
-        plate->addIngredient(item);
+        plates.addFood(item);
         return "已装盘，空手按 E 端盘";
     }
     if (cell != 'O') return "这里没有工位";
     std::unique_ptr<Plate> tray;
     if (!player.putPlate(tray)) return "请端盘出餐";
-    auto result = output.deliver(*tray, orders);
-    if (result == DeliveryResult::success)
+    const auto result = output.deliver(*tray, orders);
+    if (result == DeliveryResult::success || result == DeliveryResult::wrongDish)
     {
-        plate = std::move(tray);
-        return "出餐成功，空盘已归位";
+        plates.returnDirty(std::move(tray));
+        return result == DeliveryResult::success
+            ? "出餐成功，脏盘已送至洗碗台"
+            : "错单，不得分，脏盘已送至洗碗台";
     }
     player.takePlate(tray);
     if (result == DeliveryResult::expired)
@@ -126,5 +149,5 @@ std::string PlayerInteraction::act(char key, const KitchenMap& layout,
     if (result == DeliveryResult::emptyPlate) return "空盘不能交付";
     if (result == DeliveryResult::noOrder) return "没有有效订单";
     if (result == DeliveryResult::burnt) return "烧焦菜品不得分";
-    return "错单，餐盘已保留";
+    return "交付失败，餐盘已保留";
 }

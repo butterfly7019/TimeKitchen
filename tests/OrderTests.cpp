@@ -30,7 +30,7 @@ int main(int argc, char** argv)
     const auto deliver = [&]() { return station.deliver(plate, orders); };
     if (scenario == "invalid")
     {
-        // 空盘、无订单、错单和烧焦均不得得分，交付失败后保留食材。
+        // 交付台拒绝无效菜品且不加分，餐盘回收由玩家交互层处理。
         CHECK(deliver() == DeliveryResult::emptyPlate);
         add(plate);
         CHECK(deliver() == DeliveryResult::noOrder);

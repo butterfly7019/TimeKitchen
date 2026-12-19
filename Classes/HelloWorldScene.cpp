@@ -85,6 +85,7 @@ const char* stationHint(char tile)
 {
     switch (tile)
     {
+        case 'W': return "洗碗台 · 按 E 清洗一个脏盘，可离开";
         case 'B': return "备餐台 · 空格放下食材，空手按空格取回";
         case 'X': return "压泥台 · 手持熟土豆按交互键";
         case 'I': return "取料台 · 1 蔬菜  2 肉  3 土豆";
@@ -169,7 +170,8 @@ bool HelloWorld::init()
     panel->addChild(art);
     // 新版独立保存，首次打开时兼容旧版的固定尺寸存档。
     auto* defaults = cocos2d::UserDefault::getInstance();
-    if (!game.loadMap(defaults->getStringForKey("TimeKitchen.layout.v2", "")))
+    if (!game.loadMap(defaults->getStringForKey("TimeKitchen.layout.v3", "")) &&
+        !game.loadMap(defaults->getStringForKey("TimeKitchen.layout.v2", "")))
     {
         game.loadMap(defaults->getStringForKey("TimeKitchen.layout.v1", ""));
     }
@@ -185,7 +187,7 @@ bool HelloWorld::init()
             if (saving && previous != game.serialize())
             {
                 auto* storage = cocos2d::UserDefault::getInstance();
-                storage->setStringForKey("TimeKitchen.layout.v2", game.serialize());
+                storage->setStringForKey("TimeKitchen.layout.v3", game.serialize());
                 storage->flush();
             }
             refresh();
@@ -203,6 +205,8 @@ void HelloWorld::update(float dt)
     {
         return;
     }
+    const auto& washer = game.getKitchen().getPlates().getWasher();
+    const auto beforeWash = std::ceil(washer.getRemaining());
     game.update(dt);
 
     const auto& stove = game.getKitchen().getStove();
@@ -211,7 +215,8 @@ void HelloWorld::update(float dt)
     const int seconds = static_cast<int>(std::ceil(game.getRemainingTime()));
     const int burnSeconds = static_cast<int>(std::ceil(stove.getTimeUntilBurn()));
 
-    if (game.getState() != GameState::playing || progress != lastProgress ||
+    if (game.getState() != GameState::playing || beforeWash != std::ceil(washer.getRemaining()) ||
+        progress != lastProgress ||
         static_cast<int>(100 * right.getProgress()) != lastRight ||
         static_cast<int>(std::ceil(right.getTimeUntilBurn())) != lastRightBurn ||
         seconds != lastSecond || burnSeconds != lastBurnSeconds)
@@ -263,8 +268,8 @@ void HelloWorld::refresh()
                     art->drawSolidRect(Vec2(x-w,y-h),Vec2(x+w,y+h),index==game.getCursor()?mint:orange);
                 art->drawSolidRect(Vec2(x-w+2,y-h+2),Vec2(x+w-2,y+h-2),
                     ch=='#'?navy:ch=='.'?panelColor:Color4F(0.42f,0.25f,0.13f,1));
-                std::string symbols="#.SICHPOX";
-                const char* names[]={"墙","·","出生","取料","切配","加热","装盘","出餐","压泥"};
+                std::string symbols="#.SICHPOXW";
+                const char* names[]={"墙","·","出生","取料","切配","加热","装盘","出餐","压泥","洗碗"};
                 label(names[symbols.find(ch)],x,y,(std::min)(13.f, dy-6),dx-6);
             }
         label(game.getFeedback().empty()?"绿框为光标，橙框为待交换格":game.getFeedback(),240,68,13,455);
@@ -325,6 +330,10 @@ void HelloWorld::drawKitchen()
 {
     const auto& kitchen = game.getKitchen();
     const auto& player = kitchen.getPlayer();
+    const auto& plates = kitchen.getPlates();
+    const auto& washer = plates.getWasher();
+    const int washSeconds = static_cast<int>(std::ceil(washer.getRemaining()));
+    const auto* tablePlate = plates.getTablePlate();
     const auto& stove = kitchen.getStove();
     const auto& orders = game.getOrders();
     const auto& right = kitchen.getSecondStove();
@@ -419,7 +428,14 @@ void HelloWorld::drawKitchen()
             if (cell == 'P')
             {
                 title = "装盘";
-                status = (player.getPlate() || (partner && partner->getPlate())) ? "无盘" : to_string(kitchen.getPlate().getIngredientCount())+" 份";
+                status = tablePlate ? to_string(tablePlate->getIngredientCount()) + " 份" :
+                    "净" + to_string(plates.getCleanCount());
+            }
+            if (cell == 'W')
+            {
+                title = "洗碗";
+                status = washer.isBusy() ? to_string(washSeconds) + "秒" :
+                    "脏" + to_string(plates.getDirtyCount());
             }
             if (cell == 'O')
             {
@@ -453,12 +469,22 @@ void HelloWorld::drawKitchen()
     for (int n = -1; n <= 1; ++n)
         art->drawSolidCircle(Vec2(px+5*n*scale,py+9*scale),4*scale,0,16,Color4F(1,1,1,1));
     for (int n : {-1,1}) art->drawSolidCircle(Vec2(px+3*n*scale,py+2*scale),scale,0,8,navy);
-    std::string hand = player.getPlate() ? "餐盘" : itemName(player.getIngredient());
-    const auto& items = kitchen.getPlate().getIngredients();
-    std::string tray;
-    for (std::size_t i = 0; i < items.size() && i < 3; ++i)
-        tray += " " + itemName(items[i].get());
-    if (items.size() > 3) tray += " 等" + to_string(items.size()) + "份";
+    const auto describePlate = [](const Plate* tray) {
+        if (!tray) return std::string("空");
+        const auto& items = tray->getIngredients();
+        std::string text = items.empty() ? "空盘" : "盘";
+        for (std::size_t i = 0; i < items.size() && i < 3; ++i)
+        {
+            text += " " + itemName(items[i].get());
+        }
+        if (items.size() > 3) text += " 共" + to_string(items.size()) + "份";
+        return text;
+    };
+    const auto handText = [&](const Player& owner) {
+        return owner.getPlate() ? describePlate(owner.getPlate()) : itemName(owner.getIngredient());
+    };
+    std::string hand = "P1 " + handText(player);
+    if (partner) hand += "   P2 " + handText(*partner);
     auto heat = [](const CookingStation& unit, int progress, int burn) {
         std::string text = itemName(unit.getIngredient());
         if (unit.getIsHeating())
@@ -478,10 +504,14 @@ void HelloWorld::drawKitchen()
         to_string(static_cast<int>(std::ceil(orders.getComboTime())))+"秒  奖励+"+to_string(orders.getBonus()) : "经典计分";
     if (game.getLevel()==4) line += "   "+to_string(static_cast<int>(std::ceil(game.getShiftTime())))+"秒换位";
     label(line,141,centerY(map.rows() - 1),12,252);
-    if (partner) hand += "   P2 " + (partner->getPlate()?std::string("餐盘"):itemName(partner->getIngredient()));
-    label("P1 " + hand + "    盘中" + (tray.empty() ? " 空" : tray),240,63,13,464);
+    label(hand + "    装盘台 " + describePlate(tablePlate), 240, 64, 12, 464);
+    std::string stock = "净盘 " + to_string(plates.getCleanCount()) +
+        "    待洗 " + to_string(plates.getDirtyCount());
+    if (washer.isBusy()) stock += "    清洗中 " + to_string(washSeconds) + " 秒";
+    else if (plates.getDirtyCount()) stock += partner ? "    洗碗台 E / F" : "    洗碗台 E";
+    label(stock, 240, 49, 11, 462);
     label(game.getFeedback().empty() ? (game.getLevel()==1 && !partner ? stationHint(station.tile) : game.getGuide()) : game.getFeedback(), 240, 79, 11, 462);
-    if (partner) label("P1  E / Q / 123     P2  F / G / 789     取料顺序：菜 肉 土豆",240,40,12,465);
-    else label(game.getLevel()==1?game.getGuide():stationHint(station.tile),240,40,13,462);
-    label("WASD / 方向键移动    P 暂停    R 重开    M 菜单",240,15,12,465);
+    if (partner) label("P1  E / Q / 123     P2  F / G / 789     取料顺序：菜 肉 土豆",240,33,12,465);
+    else label(game.getLevel()==1?game.getGuide():stationHint(station.tile),240,33,13,462);
+    label("WASD / 方向键移动    P 暂停    R 重开    M 菜单",240,13,12,465);
 }

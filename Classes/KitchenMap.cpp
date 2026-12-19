@@ -43,7 +43,7 @@ int KitchenMap::spawnIndex() const
 StationTarget KitchenMap::stationAt(int row, int col) const
 {
     // 同时靠近加工工位和备餐台时，保留原有加工键的行为。
-    static const std::string stations = "ICHPOJX";
+    static const std::string stations = "ICHPOJXW";
     const auto target = adjacent(row, col, stations);
     return target.row >= 0 ? target : counterAt(row, col);
 }
@@ -106,7 +106,7 @@ std::string KitchenMap::serialize() const
     {
         return {};
     }
-    std::string data = "TK2:" + std::to_string(rows()) + ":" + std::to_string(cols()) + ":";
+    std::string data = "TK3:" + std::to_string(rows()) + ":" + std::to_string(cols()) + ":";
     for (const auto& row : grid)
     {
         data += row;
@@ -120,7 +120,7 @@ KitchenMap KitchenMap::decode(const std::string& data)
     int height = 6;
     int width = 7;
     std::size_t offset = 0;
-    if (data.compare(0, 4, "TK2:") == 0)
+    if (data.compare(0, 4, "TK2:") == 0 || data.compare(0, 4, "TK3:") == 0)
     {
         std::istringstream input(data.substr(4));
         char a, b;

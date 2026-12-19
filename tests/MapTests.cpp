@@ -1,4 +1,5 @@
 #include <iostream>
+#include <stdexcept>
 #include <string>
 
 #include "GameManager.h"
@@ -13,7 +14,24 @@ int main(int argc, char** argv)
     const std::string scenario = argv[1];
     GameManager game;
     const auto press = [&game](const std::string& keys) {
-        for (char key : keys) game.handleKey(key);
+        for (char key : keys)
+        {
+            game.handleKey(key);
+            if (game.getState() != GameState::playing && game.getState() != GameState::paused &&
+                game.getState() != GameState::result) continue;
+
+            // 操作后逐项核对所有权，避免中间步骤丢盘或重复发盘。
+            const auto& kitchen = game.getKitchen();
+            const auto& pool = kitchen.getPlates();
+            const auto* partner = kitchen.getPartner();
+            const int total = pool.getCleanCount() + pool.getDirtyCount() +
+                pool.getWasher().isBusy() + (pool.getTablePlate() != nullptr) +
+                (kitchen.getPlayer().getPlate() != nullptr) + (partner && partner->getPlate());
+            if (total != (game.getLevel() == 3 ? 3 : 2))
+            {
+                throw std::logic_error("餐盘数量不守恒");
+            }
+        }
     };
 
     if (scenario == "levels")
@@ -23,6 +41,7 @@ int main(int argc, char** argv)
         {
             press("ME");
             game.handleKey(level);
+            if (game.getState() != GameState::playing) std::cerr << level << game.getFeedback();
             CHECK(game.getState() == GameState::playing);
             const auto& map = game.getLayout();
             CHECK(map.rows() == (level == '1' ? 8 : 6));
@@ -186,8 +205,148 @@ int main(int argc, char** argv)
             CHECK(map.counterAt(5, col).row == 4);
         }
         const KitchenMap blocked({"#########", "#ICHPO..#", "#.......#",
-            "#..BBB..#", "#..BBB..#", "#..BBB..#", "#.S.....#", "#########"});
+            "#..BBB..#", "#..BBB..#", "#..BBB..#", "#WS.....#", "#########"});
         CHECK(!MapValidator::check(blocked, 1).empty());
+    }
+    else if (scenario == "wash_cycle")
+    {
+        // 第一份沙拉正常交付，第二份丢弃。用完两只盘后必须洗碗。
+        press("E1WWWWA1DDEEASSSDDDDEEDDE");
+        const auto& plates = game.getKitchen().getPlates();
+        CHECK(plates.getCleanCount() == 1 && plates.getDirtyCount() == 1);
+        CHECK(game.getOrders().getScore() == 10);
+        press("AAAAAAWWWA1DDEEASSSDDDDEEQ");
+        CHECK(plates.getDirtyCount() == 2 && !plates.canPlate());
+        press("E");
+        CHECK(game.getKitchen().getPlayer().isEmpty());
+        press("AAAASE");
+        CHECK(plates.getWasher().getRemaining() == 3.0f);
+        CHECK(plates.getDirtyCount() == 1);
+        game.update(1.0f);
+        press("EEP");
+        game.update(10.0f);
+        CHECK(plates.getWasher().getRemaining() == 2.0f);
+        press("PW");
+        game.update(2.0f);
+        CHECK(!plates.getWasher().isBusy() && plates.getCleanCount() == 1);
+        press("DDDDE");
+        CHECK(game.getKitchen().getPlayer().getPlate());
+        CHECK(plates.getCleanCount() == 0 && plates.getDirtyCount() == 1);
+        press("EAAAASE");
+        CHECK(plates.getWasher().isBusy());
+        press("R");
+        const auto& reset = game.getKitchen().getPlates();
+        CHECK(reset.getCleanCount() == 2 && !reset.getWasher().isBusy());
+        CHECK(reset.getDirtyCount() == 0);
+    }
+    else if (scenario == "wash_discard")
+    {
+        // 缺盘时保留手上食材。空盘可直接归还，丢弃食物才产生脏盘。
+        press("E1EWDDDDEQ");
+        const auto& kitchen = game.getKitchen();
+        const auto& plates = kitchen.getPlates();
+        CHECK(kitchen.getPlayer().getPlate() && plates.getDirtyCount() == 0);
+        press("E");
+        CHECK(plates.getCleanCount() == 2);
+        for (int i = 0; i < 2; ++i)
+        {
+            press("AAAAWWWA1DDEEASSSDDDDEEQ");
+            CHECK(plates.getDirtyCount() == i + 1);
+        }
+        press("AAAAWWWA1DDEEASSSDDDDE");
+        CHECK(kitchen.getPlayer().getIngredient());
+        CHECK(!plates.getTablePlate() && !plates.canPlate());
+    }
+    else if (scenario == "wash_coop")
+    {
+        // 两人分别端盘，空盘归还不能覆盖队友的餐盘。
+        press("BE1WDDDDE");
+        const auto& kitchen = game.getKitchen();
+        const auto& plates = kitchen.getPlates();
+        const auto* first = kitchen.getPlayer().getPlate();
+        CHECK(first && plates.getCleanCount() == 1);
+        press("Allilf");
+        CHECK(kitchen.getPartner()->getPlate() && kitchen.getPartner()->getPlate() != first);
+        CHECK(plates.getCleanCount() == 0);
+        press("flDE");
+        CHECK(plates.getCleanCount() == 2 && plates.getDirtyCount() == 0);
+        CHECK(!kitchen.getPartner()->getPlate() && kitchen.getPlayer().isEmpty());
+    }
+    else if (scenario == "wash_wrong")
+    {
+        // 错单自动回收并清空餐盘，队友无需手动丢弃即可洗碗。
+        press("BE1WWWWA1DDEEASSSDDDDE");
+        const auto& kitchen = game.getKitchen();
+        const auto& plates = kitchen.getPlates();
+        CHECK(plates.getTablePlate() && plates.getCleanCount() == 1);
+        press("AAAAWWWA1DDEEASSSDDDDEE");
+        const auto* held = kitchen.getPlayer().getPlate();
+        CHECK(held && held->getIngredientCount() == 2);
+        press("DDE");
+        CHECK(kitchen.getPlayer().isEmpty() && held->getIngredientCount() == 0);
+        CHECK(plates.getCleanCount() == 1 && plates.getDirtyCount() == 1);
+        CHECK(game.getOrders().getCompletedCount() == 0);
+        CHECK(game.getOrders().getOrders().size() == 3);
+        CHECK(game.getOrders().getScore() == 0);
+        press("E");
+        CHECK(plates.getDirtyCount() == 1);
+        press("jf");
+        CHECK(plates.getWasher().isBusy() && plates.getDirtyCount() == 0);
+        game.update(8.0f);
+        CHECK(plates.getCleanCount() == 2 && !plates.getWasher().isBusy());
+    }
+    else if (scenario == "wash_config")
+    {
+        // 四关分别验证初始盘数、清洗时间及大步长更新只返还一只盘。
+        const int counts[] = {2, 2, 3, 2};
+        const float durations[] = {3, 4, 4, 5};
+        for (int i = 0; i < 4; ++i)
+        {
+            press("ME");
+            game.handleKey(static_cast<char>('1' + i));
+            CHECK(game.getState() == GameState::playing);
+            CHECK(game.getKitchen().getPlates().getCleanCount() == counts[i]);
+            CHECK(game.getKitchen().getPlates().getWasher().getDuration() == durations[i]);
+            PlateManager pool(counts[i], durations[i]);
+            Player player(0, 0);
+            CHECK(pool.startWashing() == WashResult::noDirtyPlate);
+            CHECK(pool.serve(player));
+            std::unique_ptr<Plate> dish;
+            CHECK(player.putPlate(dish));
+            pool.returnDirty(std::move(dish));
+            CHECK(pool.startWashing() == WashResult::started);
+            CHECK(pool.getWasher().getRemaining() == durations[i]);
+            CHECK(pool.startWashing() == WashResult::busy);
+            CHECK(!pool.update(-1) && pool.update(10) && !pool.update(10));
+            CHECK(pool.getCleanCount() == counts[i]);
+        }
+    }
+    else if (scenario == "wash_legacy")
+    {
+        // 旧版带尺寸存档迁移后可以进入第四关，损坏的新存档不能覆盖它。
+        const std::string old = "#######" "#ICHPO#" "#.....#" "#..S..#" "#..X..#" "#######";
+        CHECK(game.loadMap("TK2:6:7:" + old));
+        CHECK(game.serialize().find('W') != std::string::npos);
+        CHECK(!game.loadMap("TK3:6:7:" + old));
+        press("E4");
+        CHECK(game.getState() == GameState::playing);
+        CHECK(game.getLayout().tile(4, 1) == 'W');
+    }
+    else if (scenario == "wash_timeout")
+    {
+        // 订单过期只拒绝交付，保留同一只餐盘与菜品。
+        press("E1WWWWA1DDEEASSSDDDDEEDD");
+        const auto& kitchen = game.getKitchen();
+        const auto* held = kitchen.getPlayer().getPlate();
+        CHECK(held && held->getIngredientCount() == 1);
+        game.update(91);
+        press("E");
+        CHECK(game.getOrders().getExpiredCount() == 1);
+        CHECK(game.getOrders().getScore() == 0);
+        CHECK(kitchen.getPlayer().getPlate() == held && held->getIngredientCount() == 1);
+        CHECK(kitchen.getPlates().getDirtyCount() == 0);
+        press("AAE");
+        CHECK(kitchen.getPlates().getTablePlate() == held);
     }
     else return 2;
     return 0;

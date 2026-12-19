@@ -24,6 +24,8 @@ namespace
     {
         float timeLimitSeconds;
         int targetScore;
+        int plateCount;
+        float washSeconds;
         std::vector<std::string> layout;
         std::vector<OrderConfig> orders;
     };
@@ -33,7 +35,7 @@ namespace
 
     const LevelConfig kFirstLevel{
         180.0f,
-        30,
+        30, 2, 3.0f,
         {
             "##########",
             "#I.C..H..#",
@@ -41,7 +43,7 @@ namespace
             "#..BBBB..#",
             "#..BBBB..#",
             "#........#",
-            "#.S...P.O#",
+            "#WS...P.O#",
             "##########",
         },
         {
@@ -54,12 +56,12 @@ namespace
 
     const LevelConfig kSecondLevel{
         150.0f,
-        50,
+        50, 2, 4.0f,
         {
             "#######",
             "#I.H.O#",
             "#.....#",
-            "#.#S#.#",
+            "#.#SW.#",
             "#C...P#",
             "#######",
         },
@@ -75,8 +77,8 @@ namespace
     // H、J 各自绑定一台炉子。订单按到达时刻升序排列。
     const Recipe hotDuo("双烤餐", {{Type::potato, State::cooked}, {Type::meat, State::cooked}});
     const LevelConfig kThirdLevel{
-        140.0f, 80,
-        {"#######", "#CHIJO#", "#.....#", "#..S..#", "#..P..#", "#######"},
+        140.0f, 80, 3, 4.0f,
+        {"#######", "#CHIJO#", "#.....#", "#..S..#", "#W.P..#", "#######"},
         {
             {hotDuo, 95, 40},
             {Recipe("肉排", {{Type::meat, State::cooked}}), 65, 20, 12},
@@ -86,8 +88,8 @@ namespace
     };
 
     const LevelConfig workshop{
-        180, 75,
-        {"#######","#ICHPO#","#.....#","#..S..#","#..X..#","#######"},
+        180, 75, 2, 5.0f,
+        {"#######","#ICHPO#","#.....#","#..S..#","#W.X..#","#######"},
         {
             {Recipe("土豆泥", {{Type::potato, State::mashed}}), 100, 30},
             {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 80, 10},
@@ -124,7 +126,7 @@ void GameManager::start(int number)
     target = selected.targetScore;
     remaining = selected.timeLimitSeconds;
     shiftTime = kShiftInterval;
-    kitchen.reset(new PlayerInteraction(spawnRow, spawnCol));
+    kitchen.reset(new PlayerInteraction(spawnRow, spawnCol, selected.plateCount, selected.washSeconds));
 
     if (coop)
     {
@@ -169,6 +171,12 @@ bool GameManager::allResolved() const
 std::string GameManager::getGuide() const
 {
     if (state != GameState::playing) return "";
+    const auto& plates = kitchen->getPlates();
+    if (!plates.canPlate() && !kitchen->getPlayer().getPlate())
+    {
+        if (plates.getWasher().isBusy()) return "洗碗中，可先准备下一份食材";
+        if (plates.getDirtyCount()) return "净盘用完了，到洗碗台按 E 开始清洗";
+    }
     if (level == 4) return "土豆切熟后压泥。取料台和切配台定时互换";
     if (coop && level == 1) return "共享备餐台：靠近同一格，P1 空格 / P2 回车存取食材";
     if (coop) return "共享工位和餐盘，队友可接手加工";
@@ -180,9 +188,9 @@ std::string GameManager::getGuide() const
         if (o.getRecipe().getName() == "沙拉") active = true;
     if (!active) return "肉直接加热，土豆先切再加热。成熟后 3 秒内取出";
     const auto& player = kitchen->getPlayer();
-    const auto& tray = kitchen->getPlate();
-    const auto& items = tray.getIngredients();
-    bool salad = items.size() == 1 && items[0]->getType() == IngredientType::vegetable;
+    const Plate* tray = player.getPlate() ? player.getPlate() : plates.getTablePlate();
+    const bool salad = tray && tray->getIngredientCount() == 1 &&
+        tray->getIngredients().front()->getType() == IngredientType::vegetable;
     if (player.getPlate())
         return salad ? "⑤ 到右下方出餐台按 E 交付沙拉" : "到装盘台按 E 放回餐盘";
     if (auto item = player.getIngredient())
@@ -193,7 +201,7 @@ std::string GameManager::getGuide() const
             "② 到切配台按 E 切菜" : "④ 到装盘台按 E 放入切好的菜";
     }
     if (salad) return "⑤ 在装盘台再按 E 端盘";
-    if (!items.empty()) return "盘中已有其他食材，请先处理当前菜品";
+    if (tray && tray->getIngredientCount()) return "盘中已有其他食材，请先处理当前菜品";
     if (!kitchen->getBoard().isEmpty()) return "③ 在切配台按 E 取回食材";
     return "① 到左上方取料台按 1 拿蔬菜";
 }
@@ -258,7 +266,7 @@ void GameManager::update(float dt)
     const int expired = orders.getExpiredCount();
     const bool first = kitchen->getStove().getIsHeating();
     const bool second = kitchen->getSecondStove().getIsHeating();
-    kitchen->update(dt);
+    const bool washed = kitchen->update(dt);
     if (level == 4)
     {
         shiftTime -= dt;
@@ -285,11 +293,12 @@ void GameManager::update(float dt)
         dt -= delay;
         releaseOrders();
     }
-    std::string warning;
-    if (first && !kitchen->getStove().getIsHeating())
-        warning = level == 3 ? "左炉烧焦 " : "食材烧焦 ";
-    if (second && !kitchen->getSecondStove().getIsHeating()) warning += "右炉烧焦 ";
-    if (!warning.empty()) warning += "取回后按丢弃键 ";
+    const bool firstBurnt = first && !kitchen->getStove().getIsHeating();
+    const bool secondBurnt = second && !kitchen->getSecondStove().getIsHeating();
+    std::string warning = washed ? "餐盘洗净，已归还装盘台 " : "";
+    if (firstBurnt) warning += level == 3 ? "左炉烧焦 " : "食材烧焦 ";
+    if (secondBurnt) warning += "右炉烧焦 ";
+    if (firstBurnt || secondBurnt) warning += "取回后按丢弃键 ";
     if (expired != orders.getExpiredCount()) warning += "订单已超时";
     if (!warning.empty()) feedback = warning;
     if (remaining <= 0 || allResolved()) state = GameState::result;
@@ -302,7 +311,12 @@ std::string GameManager::serialize() const
 
 bool GameManager::loadMap(const std::string& data)
 {
-    const auto candidate = KitchenMap::decode(data);
+    auto candidate = KitchenMap::decode(data);
+    // 旧版存档没有洗碗台，优先利用下方空地，并重新检查所有工位。
+    if (data.find('W') == std::string::npos && data.compare(0, 4, "TK3:") != 0)
+    {
+        candidate = MapValidator::upgradeWorkshop(candidate);
+    }
     if (!MapValidator::check(candidate, 4).empty())
     {
         return false;
@@ -342,7 +356,7 @@ void GameManager::edit(char key)
         // 切换模板只替换草稿，确认保存前不覆盖已有存档。
         draft = key == 'R' ? KitchenMap(workshop.layout) : KitchenMap({
             "##########", "#I.C..H..#", "#........#", "#..####..#",
-            "#..####..#", "#........#", "#.S.X.P.O#", "##########"});
+            "#..####..#", "#........#", "#WS.X.P.O#", "##########"});
         cursor = draft.index(1, 1);
         anchor = -1;
         feedback = "已切换草稿，按 V 保存";

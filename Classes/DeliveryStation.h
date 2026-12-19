@@ -15,6 +15,6 @@ enum class DeliveryResult
 class DeliveryStation
 {
 public:
-    // 交付失败时中断连击，并保留餐盘及其中的食材。
+    // 交付失败时中断连击，调用方根据结果决定回收或退还餐盘。
     DeliveryResult deliver(Plate& plate, OrderManager& manager) const;
 };
