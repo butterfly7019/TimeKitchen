@@ -1,6 +1,6 @@
 #include "Recipe.h"
 
-// ¹¹Ôìº¯Êı
+// æ„é€ å‡½æ•°
 Recipe::Recipe(
     const std::string& name,
     const std::vector<IngredientRequirement>& requirements)
@@ -9,48 +9,48 @@ Recipe::Recipe(
 {
 }
 
-// »ñÈ¡²ËÆ×Ãû³Æ
+// è·å–èœè°±åç§°
 std::string Recipe::getName() const
 {
     return recipeName;
 }
 
-// ÅĞ¶Ï²ÍÅÌÊÇ·ñ·ûºÏ²ËÆ×
+// åˆ¤æ–­é¤ç›˜æ˜¯å¦ç¬¦åˆèœè°±
 bool Recipe::matches(const Plate& plate) const
 {
-    // »ñÈ¡²ÍÅÌÖĞµÄÊ³²Ä
+    // è·å–é¤ç›˜ä¸­çš„é£Ÿæ
     const auto& ingredients = plate.getIngredients();
 
-    // Ê³²ÄÊıÁ¿±ØĞëÍêÈ«Ò»ÖÂ
+    // é£Ÿææ•°é‡å¿…é¡»å®Œå…¨ä¸€è‡´
     if (ingredients.size() != requirements.size())
     {
         return false;
     }
 
-    // ¼ÇÂ¼Ã¿·İÊ³²ÄÊÇ·ñÒÑ¾­Æ¥Åä
+    // è®°å½•æ¯ä»½é£Ÿææ˜¯å¦å·²ç»åŒ¹é…
     std::vector<bool> matched(ingredients.size(), false);
 
-    // ±éÀúÃ¿Ò»ÌõÅä·½ÒªÇó
+    // éå†æ¯ä¸€æ¡é…æ–¹è¦æ±‚
     for (const auto& requirement : requirements)
     {
         bool found = false;
 
-        // ÔÚ²ÍÅÌÖĞÑ°ÕÒ·ûºÏÒªÇóµÄÊ³²Ä
+        // åœ¨é¤ç›˜ä¸­å¯»æ‰¾ç¬¦åˆè¦æ±‚çš„é£Ÿæ
         for (size_t i = 0; i < ingredients.size(); i++)
         {
-            // Ìø¹ıÒÑ¾­Æ¥Åä¹ıµÄÊ³²Ä
+            // è·³è¿‡å·²ç»åŒ¹é…è¿‡çš„é£Ÿæ
             if (matched[i])
             {
                 continue;
             }
 
-            // ¼ì²éÊ³²ÄÖ¸ÕëÊÇ·ñÎª¿Õ
+            // æ£€æŸ¥é£ŸææŒ‡é’ˆæ˜¯å¦ä¸ºç©º
             if (ingredients[i] == nullptr)
             {
                 continue;
             }
 
-            // ¼ì²éÊ³²ÄÀàĞÍºÍ¼Ó¹¤×´Ì¬
+            // æ£€æŸ¥é£Ÿæç±»å‹å’ŒåŠ å·¥çŠ¶æ€
             if (ingredients[i]->getType() == requirement.type &&
                 ingredients[i]->getState() == requirement.state)
             {
@@ -60,7 +60,7 @@ bool Recipe::matches(const Plate& plate) const
             }
         }
 
-        // Ã»ÓĞÕÒµ½·ûºÏÒªÇóµÄÊ³²Ä
+        // æ²¡æœ‰æ‰¾åˆ°ç¬¦åˆè¦æ±‚çš„é£Ÿæ
         if (!found)
         {
             return false;

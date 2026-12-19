@@ -1,32 +1,36 @@
-﻿#include "DeliveryStation.h"
+#include "DeliveryStation.h"
 
 DeliveryResult DeliveryStation::deliver(Plate& plate, OrderManager& manager) const
 {
+    const auto reject = [&manager](DeliveryResult reason) {
+        manager.breakCombo();
+        return reason;
+    };
+
     if (plate.getIngredientCount() == 0)
     {
-        return DeliveryResult::emptyPlate;
+        return reject(DeliveryResult::emptyPlate);
     }
-
     for (const auto& item : plate.getIngredients())
     {
-        if (item && item->getState() == IngredientState::burnt)
+        if (!item)
         {
-            return DeliveryResult::burnt;
+            return reject(DeliveryResult::wrongDish);
+        }
+        if (item->getState() == IngredientState::burnt)
+        {
+            return reject(DeliveryResult::burnt);
         }
     }
 
-    // 同一道菜还有有效订单时，优先结算有效订单。
     if (manager.completeOrder(plate))
     {
         return DeliveryResult::success;
     }
-
     if (manager.matchesExpiredOrder(plate))
     {
-        return DeliveryResult::expired;
+        return reject(DeliveryResult::expired);
     }
-
-    return manager.getOrders().empty()
-        ? DeliveryResult::noOrder
-        : DeliveryResult::wrongDish;
+    return reject(manager.getOrders().empty() ? DeliveryResult::noOrder
+                                              : DeliveryResult::wrongDish);
 }

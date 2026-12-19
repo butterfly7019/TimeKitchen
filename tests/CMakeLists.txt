@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.15)
+project(TimeKitchenOrderTests LANGUAGES CXX)
+enable_testing()
+set(core "${CMAKE_CURRENT_SOURCE_DIR}/../Classes")
+add_executable(order_tests OrderTests.cpp
+    ${core}/Ingredient.cpp ${core}/Plate.cpp ${core}/Recipe.cpp
+    ${core}/Order.cpp ${core}/OrderManager.cpp ${core}/DeliveryStation.cpp)
+target_include_directories(order_tests PRIVATE "${core}")
+target_compile_features(order_tests PRIVATE cxx_std_14)
+if(MSVC)
+    target_compile_options(order_tests PRIVATE /utf-8)
+endif()
+foreach(scenario invalid priority timeout recipe combo reset interruption)
+    add_test(NAME order_${scenario} COMMAND order_tests ${scenario})
+endforeach()

@@ -6,23 +6,23 @@
 
 #include "Ingredient.h"
 
-// ²ÍÅÌÀà
+// é¤ç›˜ç±»
 class Plate
 {
 private:
-    // ±£´æ²ÍÅÌÖĞµÄ¶à¸öÊ³²Ä
+    // ä¿å­˜é¤ç›˜ä¸­çš„å¤šä¸ªé£Ÿæ
     std::vector<std::unique_ptr<Ingredient>> ingredients;
 
 public:
-    // Ìí¼ÓÊ³²Ä
+    // æ·»åŠ é£Ÿæ
     bool addIngredient(std::unique_ptr<Ingredient>& newIngredient);
 
-    // »ñÈ¡Ê³²ÄÊıÁ¿
+    // è·å–é£Ÿææ•°é‡
     int getIngredientCount() const;
 
-    // »ñÈ¡²ÍÅÌÖĞµÄÊ³²Ä
+    // è·å–é¤ç›˜ä¸­çš„é£Ÿæ
     const std::vector<std::unique_ptr<Ingredient>>& getIngredients() const;
 
-    // Çå¿Õ²ÍÅÌ
+    // æ¸…ç©ºé¤ç›˜
     void clear();
 };

@@ -1,77 +1,65 @@
-﻿#include "OrderManager.h"
+#include "OrderManager.h"
 
 #include <algorithm>
 
 bool OrderManager::addOrder(const Order& order)
 {
     if (order.isExpired())
+    {
         return false;
+    }
     orders.push_back(order);
     return true;
 }
 
-const std::vector<Order>& OrderManager::getOrders() const { return orders; }
-int OrderManager::getScore() const { return score; }
-int OrderManager::getCompletedCount() const { return completedCount; }
-int OrderManager::getExpiredCount() const { return expiredCount; }
-
 void OrderManager::update(float dt)
 {
-    if (dt <= 0) return;
-    comboTime -= dt;
-    if (comboTime <= 0) breakCombo();
+    if (dt <= 0.0f)
+    {
+        return;
+    }
+    scoring.update(dt);
     for (auto it = orders.begin(); it != orders.end(); )
     {
         it->update(dt);
         if (it->isExpired())
         {
             expiredRecipes.push_back(it->getRecipe());
-            ++expiredCount;
-            breakCombo();
+            scoring.breakCombo();
             it = orders.erase(it);
         }
         else
+        {
             ++it;
+        }
     }
 }
 
 bool OrderManager::completeOrder(Plate& plate)
 {
-    if (plate.getIngredientCount() == 0)
-        return false;
-    for (const auto& item : plate.getIngredients())
-        if (!item || item->getState() == IngredientState::burnt)
-            return false;
-
-    // 按加入顺序匹配，成功后立即返回，防止同一道菜重复得分。
-    for (auto it = orders.begin(); it != orders.end(); ++it)
+    // 同一道菜即使曾有订单超时，也优先结算最先加入的有效订单。
+    const auto match = std::find_if(orders.begin(), orders.end(),
+        [&plate](const Order& order) {
+            return !order.isExpired() && order.getRecipe().matches(plate);
+        });
+    if (match == orders.end())
     {
-        if (!it->isExpired() && it->getRecipe().matches(plate))
-        {
-            if (comboEnabled)
-            {
-                ++streak;
-                lastBonus = (std::min)(15, 5 * (streak-1));
-                comboTime = 20;
-                bonus += lastBonus;
-            }
-            score += it->getReward() + lastBonus;
-            ++completedCount;
-            orders.erase(it);
-            plate.clear();
-            return true;
-        }
+        return false;
     }
-    return false;
+
+    scoring.recordDelivery(match->getReward());
+    ++completedCount;
+    orders.erase(match);
+    plate.clear();
+    return true;
 }
 
 void OrderManager::reset()
 {
-    breakCombo();
-    bonus = 0;
+    scoring.reset();
     orders.clear();
     expiredRecipes.clear();
-    score = completedCount = expiredCount = 0;
+    completedCount = 0;
 }
 
 bool OrderManager::matchesExpiredOrder(const Plate& plate) const

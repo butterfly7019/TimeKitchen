@@ -1,16 +1,16 @@
 #include "Ingredient.h"
 
-//ȡ��ǰʳ��
+//取当前食物
 IngredientType Ingredient::getType()const {
 	return type;
 }
 
-//ȡ��ǰ״̬
+//取当前状态
 IngredientState Ingredient::getState()const {
 	return state;
 }
 
-//��ʳ���Ϊ�ض�״̬
+//将食物改为特定状态
 void Ingredient::setState(IngredientState state) {
 	this->state = state;
 }

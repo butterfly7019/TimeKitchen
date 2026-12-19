@@ -85,6 +85,7 @@ list(APPEND GAME_HEADER
      Classes/Recipe.h
      Classes/Order.h
      Classes/OrderManager.h
+     Classes/ScoreManager.h
      Classes/DeliveryStation.h
      Classes/IngredientSource.h
      Classes/Player.h

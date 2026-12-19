@@ -2,36 +2,36 @@
 #include "Plate.h"
 #include <utility>
 
-// Ìí¼ÓÊ³²Ä
+// æ·»åŠ é£Ÿæ
 bool Plate::addIngredient(
     std::unique_ptr<Ingredient>& newIngredient)
 {
-    // ¼ì²é´«ÈëµÄÊ³²ÄÊÇ·ñÎª¿Õ
+    // æ£€æŸ¥ä¼ å…¥çš„é£Ÿææ˜¯å¦ä¸ºç©º
     if (newIngredient == nullptr)
     {
         return false;
     }
 
-    // ½«Ê³²ÄµÄËùÓĞÈ¨×ªÒÆµ½²ÍÅÌ
+    // å°†é£Ÿæçš„æ‰€æœ‰æƒè½¬ç§»åˆ°é¤ç›˜
     ingredients.push_back(std::move(newIngredient));
 
     return true;
 }
 
-// »ñÈ¡Ê³²ÄÊıÁ¿
+// è·å–é£Ÿææ•°é‡
 int Plate::getIngredientCount() const
 {
     return static_cast<int>(ingredients.size());
 }
 
-// »ñÈ¡²ÍÅÌÖĞµÄÊ³²Ä
+// è·å–é¤ç›˜ä¸­çš„é£Ÿæ
 const std::vector<std::unique_ptr<Ingredient>>&
 Plate::getIngredients() const
 {
     return ingredients;
 }
 
-// Çå¿Õ²ÍÅÌ
+// æ¸…ç©ºé¤ç›˜
 void Plate::clear()
 {
     ingredients.clear();

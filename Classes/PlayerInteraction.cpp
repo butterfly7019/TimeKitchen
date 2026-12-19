@@ -104,7 +104,6 @@ std::string PlayerInteraction::act(char key, const std::vector<std::string>& lay
         plate = std::move(tray);
         return "出餐成功，空盘已归位";
     }
-    orders.breakCombo();
     player.takePlate(tray);
     if (result == DeliveryResult::expired)
     {
