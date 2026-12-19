@@ -19,33 +19,13 @@ std::string PlayerInteraction::processAt(Player& player, WorkStation& station, b
 }
 
 StationTarget PlayerInteraction::findAdjacentStation(
-    const std::vector<std::string>& layout, bool second) const
+    const KitchenMap& layout, bool second) const
 {
     const Player& player = second && partner ? *partner : first;
-    // 相邻工位不止一个时，按上、右、下、左的顺序选取。
-    constexpr int offsets[][2] = {{-1, 0}, {0, 1}, {1, 0}, {0, -1}};
-    for (const auto& offset : offsets)
-    {
-        const int row = player.getRow() + offset[0];
-        const int col = player.getCol() + offset[1];
-        if (row < 0 || row >= static_cast<int>(layout.size()) ||
-            col < 0 || col >= static_cast<int>(layout[row].size()))
-        {
-            continue;
-        }
-
-        const char tile = layout[row][col];
-        if (tile == 'X' || tile == 'I' || tile == 'C' || tile == 'H' || tile == 'J' ||
-            tile == 'P' || tile == 'O')
-        {
-            return {row, col, tile};
-        }
-    }
-
-    return {-1, -1, '\0'};
+    return layout.stationAt(player.getRow(), player.getCol());
 }
 
-std::string PlayerInteraction::act(char key, const std::vector<std::string>& layout,
+std::string PlayerInteraction::act(char key, const KitchenMap& layout,
                                    OrderManager& orders, bool second)
 {
     if (second && !partner) return "";

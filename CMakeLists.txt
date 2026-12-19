@@ -70,6 +70,8 @@ list(APPEND GAME_SOURCE
      Classes/IngredientSource.cpp
      Classes/Player.cpp
      Classes/GameManager.cpp
+     Classes/KitchenMap.cpp
+     Classes/MapValidator.cpp
      Classes/PlayerInteraction.cpp
      )
 list(APPEND GAME_HEADER
@@ -90,6 +92,8 @@ list(APPEND GAME_HEADER
      Classes/IngredientSource.h
      Classes/Player.h
      Classes/GameManager.h
+     Classes/KitchenMap.h
+     Classes/MapValidator.h
      Classes/PlayerInteraction.h
      )
 

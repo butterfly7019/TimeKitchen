@@ -1,4 +1,5 @@
 #pragma once
+#include "KitchenMap.h"
 #include "PlayerInteraction.h"
 
 enum class GameState { menu, editor, selectLevel, playing, paused, result };
@@ -10,15 +11,15 @@ private:
     int level = 1;
     int target = 0;
     float remaining = 0;
-    std::vector<std::string> layout;
+    KitchenMap layout;
     std::unique_ptr<PlayerInteraction> kitchen;
     OrderManager orders;
     std::string feedback;
     std::size_t nextOrder = 0;
     bool coop = false, combo = true;
-    float shiftTime = 25;
-    int cursor = 8, anchor = -1;
-    std::vector<std::string> saved, draft;
+    float shiftTime = 0.0f;
+    int cursor = 0, anchor = -1;
+    KitchenMap saved, draft;
     void edit(char key);
     void start(int number);
     void releaseOrders();
@@ -30,7 +31,7 @@ public:
     float getShiftTime() const { return shiftTime; }
     int getCursor() const { return cursor; }
     int getAnchor() const { return anchor; }
-    const std::vector<std::string>& getDraft() const { return draft; }
+    const KitchenMap& getDraft() const { return draft; }
     std::string serialize() const;
     bool loadMap(const std::string& data);
     float getNextOrderDelay() const;
@@ -41,7 +42,7 @@ public:
     int getLevel() const { return level; }
     int getTarget() const { return target; }
     float getRemainingTime() const { return remaining; }
-    const std::vector<std::string>& getLayout() const { return layout; }
+    const KitchenMap& getLayout() const { return layout; }
     const PlayerInteraction& getKitchen() const { return *kitchen; }
     const OrderManager& getOrders() const { return orders; }
     const std::string& getFeedback() const { return feedback; }

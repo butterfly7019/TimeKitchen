@@ -1,4 +1,4 @@
-/****************************************************************************
+﻿/****************************************************************************
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
  
  http://www.cocos2d-x.org
@@ -83,21 +83,33 @@ bool AppDelegate::applicationDidFinishLaunching() {
     auto glview = director->getOpenGLView();
     if(!glview) {
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
-        glview = GLViewImpl::createWithRect("TimeKitchen", cocos2d::Rect(0, 0, designResolutionSize.width, designResolutionSize.height));
+        // 默认以两倍尺寸显示游戏窗口，允许玩家调整窗口大小。
+        constexpr float kWindowZoomFactor = 2.0f;
+
+        glview = GLViewImpl::createWithRect(
+            "TimeKitchen",
+            cocos2d::Rect(0, 0,
+                designResolutionSize.width,
+                designResolutionSize.height),
+            kWindowZoomFactor,
+            true);
 #else
         glview = GLViewImpl::create("TimeKitchen");
 #endif
         director->setOpenGLView(glview);
     }
 
-    // turn on display FPS
-    director->setDisplayStats(true);
+    // 隐藏帧率及渲染统计信息，避免遮挡游戏界面。
+    director->setDisplayStats(false);
 
     // set FPS. the default value is 1.0/60 if you don't call this
     director->setAnimationInterval(1.0f / 60);
 
-    // Set the design resolution
-    glview->setDesignResolutionSize(designResolutionSize.width, designResolutionSize.height, ResolutionPolicy::NO_BORDER);
+   // 等比例缩放游戏画面，保证不同窗口尺寸下内容完整显示。
+    glview->setDesignResolutionSize(
+        designResolutionSize.width,
+        designResolutionSize.height,
+        ResolutionPolicy::SHOW_ALL);
     auto frameSize = glview->getFrameSize();
     // if the frame's height is larger than the height of medium size.
     if (frameSize.height > mediumResolutionSize.height)

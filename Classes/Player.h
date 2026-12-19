@@ -1,4 +1,5 @@
 #pragma once
+#include "KitchenMap.h"
 #include "IngredientSource.h"
 #include "WorkStation.h"
 #include "Plate.h"
@@ -15,7 +16,7 @@ public:
     Player(int row, int col);
     int getRow() const;
     int getCol() const;
-    bool move(int dr, int dc, const std::vector<std::string>& layout);
+    bool move(int dr, int dc, const KitchenMap& layout);
     bool isEmpty() const;
     const Ingredient* getIngredient() const;
     const Plate* getPlate() const;

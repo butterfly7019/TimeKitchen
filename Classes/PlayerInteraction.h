@@ -9,15 +9,7 @@
 #include "PlatingStation.h"
 #include "DeliveryStation.h"
 
-// 记录选中工位的坐标和类型，供按键交互与界面高亮共用。
-struct StationTarget
-{
-    int row;
-    int col;
-    char tile;
-};
-
-// 每局拥有一套独立的玩家、工位和餐盘。
+// 每局独立管理玩家、工位和餐盘。
 class PlayerInteraction
 {
 private:
@@ -40,7 +32,7 @@ public:
 
     // 未找到相邻工位时，返回 {-1, -1, '\0'}。
     StationTarget findAdjacentStation(
-        const std::vector<std::string>& layout, bool second = false) const;
+        const KitchenMap& layout, bool second = false) const;
 
     const Player& getPlayer() const { return first; }
     const Plate& getPlate() const { return plate ? *plate : (first.getPlate() ? *first.getPlate() : *partner->getPlate()); }
@@ -52,5 +44,5 @@ public:
         stove.update(dt, rules);
         secondStove.update(dt, rules);
     }
-    std::string act(char key, const std::vector<std::string>& layout, OrderManager& orders, bool second = false);
+    std::string act(char key, const KitchenMap& layout, OrderManager& orders, bool second = false);
 };

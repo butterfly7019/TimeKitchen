@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(TimeKitchenOrderTests LANGUAGES CXX)
+project(TimeKitchenTests LANGUAGES CXX)
 enable_testing()
 set(core "${CMAKE_CURRENT_SOURCE_DIR}/../Classes")
 add_executable(order_tests OrderTests.cpp
@@ -12,4 +12,20 @@ if(MSVC)
 endif()
 foreach(scenario invalid priority timeout recipe combo reset interruption)
     add_test(NAME order_${scenario} COMMAND order_tests ${scenario})
+endforeach()
+
+add_executable(map_tests MapTests.cpp
+    ${core}/KitchenMap.cpp ${core}/MapValidator.cpp ${core}/GameManager.cpp
+    ${core}/Player.cpp ${core}/PlayerInteraction.cpp ${core}/IngredientSource.cpp
+    ${core}/IngredientRuleManager.cpp ${core}/Ingredient.cpp ${core}/Plate.cpp
+    ${core}/WorkStation.cpp ${core}/ChoppingStation.cpp ${core}/CookingStation.cpp
+    ${core}/PlatingStation.cpp ${core}/Recipe.cpp ${core}/Order.cpp
+    ${core}/OrderManager.cpp ${core}/DeliveryStation.cpp)
+target_include_directories(map_tests PRIVATE "${core}")
+target_compile_features(map_tests PRIVATE cxx_std_14)
+if(MSVC)
+    target_compile_options(map_tests PRIVATE /utf-8)
+endif()
+foreach(scenario levels delivery coop editor storage invalid shift)
+    add_test(NAME map_${scenario} COMMAND map_tests ${scenario})
 endforeach()

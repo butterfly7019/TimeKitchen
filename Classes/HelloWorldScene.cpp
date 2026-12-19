@@ -164,18 +164,25 @@ bool HelloWorld::init()
     addChild(panel);
     art = cocos2d::DrawNode::create();
     panel->addChild(art);
-    game.loadMap(cocos2d::UserDefault::getInstance()->getStringForKey("TimeKitchen.layout.v1", ""));
+    // 新版独立保存，首次打开时兼容旧版的固定尺寸存档。
+    auto* defaults = cocos2d::UserDefault::getInstance();
+    if (!game.loadMap(defaults->getStringForKey("TimeKitchen.layout.v2", "")))
+    {
+        game.loadMap(defaults->getStringForKey("TimeKitchen.layout.v1", ""));
+    }
     auto listener = cocos2d::EventListenerKeyboard::create();
     listener->onKeyPressed = [this](EventKeyboard::KeyCode key, cocos2d::Event*) {
         char input = command(key);
         if (input)
         {
-            bool editing = game.getState()==GameState::editor;
+            const bool saving = game.getState() == GameState::editor &&
+                (input == 'V' || input == 'Y');
+            const auto previous = saving ? game.serialize() : std::string();
             game.handleKey(input);
-            if (editing && (input=='V' || input=='Y') && !game.serialize().empty())
+            if (saving && previous != game.serialize())
             {
-                auto storage = cocos2d::UserDefault::getInstance();
-                storage->setStringForKey("TimeKitchen.layout.v1",game.serialize());
+                auto* storage = cocos2d::UserDefault::getInstance();
+                storage->setStringForKey("TimeKitchen.layout.v2", game.serialize());
                 storage->flush();
             }
             refresh();
@@ -237,22 +244,28 @@ void HelloWorld::refresh()
     if (state == GameState::editor)
     {
         label("第四关  /  布局编辑",240,297,19,420);
-        for (int r=0;r<6;++r)
-            for (int c=0;c<7;++c)
+        const auto& draft = game.getDraft();
+        const float dx = 448.0f / draft.cols();
+        const float dy = 198.0f / draft.rows();
+        for (int r = 0; r < draft.rows(); ++r)
+            for (int c = 0; c < draft.cols(); ++c)
             {
-                int index=r*7+c;
-                float x=48+64*c, y=262-33*r;
-                char ch=game.getDraft()[r][c];
+                const int index = draft.index(r, c);
+                const float x = 16 + dx * (c + 0.5f);
+                const float y = 278 - dy * (r + 0.5f);
+                const float w = dx / 2 - 0.5f;
+                const float h = dy / 2 - 0.5f;
+                char ch=draft.tile(r, c);
                 if (index==game.getCursor() || index==game.getAnchor())
-                    art->drawSolidRect(Vec2(x-32,y-16),Vec2(x+32,y+16),index==game.getCursor()?mint:orange);
-                art->drawSolidRect(Vec2(x-29,y-14),Vec2(x+29,y+14),
+                    art->drawSolidRect(Vec2(x-w,y-h),Vec2(x+w,y+h),index==game.getCursor()?mint:orange);
+                art->drawSolidRect(Vec2(x-w+2,y-h+2),Vec2(x+w-2,y+h-2),
                     ch=='#'?navy:ch=='.'?panelColor:Color4F(0.42f,0.25f,0.13f,1));
                 std::string symbols="#.SICHPOX";
                 const char* names[]={"墙","·","出生","取料","切配","加热","装盘","出餐","压泥"};
-                label(names[symbols.find(ch)],x,y,13,54);
+                label(names[symbols.find(ch)],x,y,(std::min)(13.f, dy-6),dx-6);
             }
         label(game.getFeedback().empty()?"绿框为光标，橙框为待交换格":game.getFeedback(),240,68,13,455);
-        label("WASD 移动    E 选择 / 交换    Q 切换墙体    R 默认草稿",240,42,13,455);
+        label("WASD 移动   E 交换   Q 墙体   R 默认草稿   2 大图草稿",240,42,13,455);
         label("V 保存    Y 保存并试玩    M 返回菜单",240,17,13,455);
         return;
     }
@@ -343,16 +356,25 @@ void HelloWorld::drawKitchen()
     auto peer = kitchen.findAdjacentStation(map,true);
     const StationTarget station = kitchen.findAdjacentStation(map);
 
-    for (int r = 0; r < static_cast<int>(map.size()); ++r)
+    // 保留上下边墙的提示区域，角色和工位共用同一套格心坐标。
+    const float dx = 266.0f / map.cols();
+    const float dy = 198.0f / map.rows();
+    const float w = dx / 2 - 1;
+    const float h = dy / 2 - 1.5f;
+    const float scale = (std::min)(1.0f, (std::min)(dx / 30.f, dy / 30.f));
+    const auto centerX = [dx](int col) { return 9.f + (col + 0.5f) * dx; };
+    const auto centerY = [dy](int row) { return 280.5f - (row + 0.5f) * dy; };
+
+    for (int r = 0; r < map.rows(); ++r)
     {
-        for (int c = 0; c < static_cast<int>(map[r].size()); ++c)
+        for (int c = 0; c < map.cols(); ++c)
         {
-            char cell = map[r][c];
-            float x = 28 + c*38.f, y = 264 - r*33.f;
+            const char cell = map.tile(r, c);
+            const float x = centerX(c), y = centerY(r);
             bool floor = cell == '.' || cell == 'S';
             Color4F color = cell == '#' ? panelColor : floor ?
                 Color4F(0.29f,0.41f,0.50f,1) : Color4F(0.57f,0.30f,0.12f,1);
-            art->drawSolidRect(Vec2(x-18,y-15),Vec2(x+18,y+15),color);
+            art->drawSolidRect(Vec2(x-w,y-h),Vec2(x+w,y+h),color);
             if (cell == '#' || floor) continue;
             std::string title, status;
             if (cell == 'X') { title="压泥"; status="熟土豆"; }
@@ -382,31 +404,31 @@ void HelloWorld::drawKitchen()
                 title = "出餐";
                 status = partner ? "E/F" : "E";
             }
-            label(title,x,y+7,11,34);
-            label(status,x,y-6,10,34);
+            label(title,x,y+h*0.46f,11*scale,2*w-1);
+            label(status,x,y-h*0.39f,10*scale,2*w-1);
             if ((cell == 'H' || cell == 'J') && burner.getIngredient())
-                art->drawSolidRect(Vec2(x-18,y-15),Vec2(x-18+36.f*burner.getProgress(),y-12),
+                art->drawSolidRect(Vec2(x-w,y-h),Vec2(x-w+2*w*burner.getProgress(),y-h+2),
                     burner.getIngredient()->getState() == IngredientState::cooked ? orange : mint);
             if (partner && peer.row==r && peer.col==c)
-                art->drawSolidRect(Vec2(x-18,y-17),Vec2(x+18,y-15),orange);
+                art->drawSolidRect(Vec2(x-w,y-h-2),Vec2(x+w,y-h),orange);
             if (station.row == r && station.col == c)
             {
-                art->drawSolidRect(Vec2(x-18,y+15),Vec2(x+18,y+17),mint);
+                art->drawSolidRect(Vec2(x-w,y+h),Vec2(x+w,y+h+2),mint);
             }
         }
     }
     if (partner)
     {
-        float x=28+38.f*partner->getCol(), y=264-33.f*partner->getRow();
-        art->drawSolidCircle(Vec2(x,y),12,0,24,orange);
-        label("P2",x,y,12,22);
+        float x=centerX(partner->getCol()), y=centerY(partner->getRow());
+        art->drawSolidCircle(Vec2(x,y),12*scale,0,24,orange);
+        label("P2",x,y,12*scale,22*scale);
     }
-    float px = 28+38.f*player.getCol(), py = 264-33.f*player.getRow();
-    art->drawSolidCircle(Vec2(px,py-3),10,0,24,mint);
-    art->drawSolidCircle(Vec2(px,py+2),7,0,24,Color4F(1,0.78f,0.50f,1));
+    float px = centerX(player.getCol()), py = centerY(player.getRow());
+    art->drawSolidCircle(Vec2(px,py-3*scale),10*scale,0,24,mint);
+    art->drawSolidCircle(Vec2(px,py+2*scale),7*scale,0,24,Color4F(1,0.78f,0.50f,1));
     for (int n = -1; n <= 1; ++n)
-        art->drawSolidCircle(Vec2(px+5*n,py+9),4,0,16,Color4F(1,1,1,1));
-    for (int n : {-1,1}) art->drawSolidCircle(Vec2(px+3*n,py+2),1,0,8,navy);
+        art->drawSolidCircle(Vec2(px+5*n*scale,py+9*scale),4*scale,0,16,Color4F(1,1,1,1));
+    for (int n : {-1,1}) art->drawSolidCircle(Vec2(px+3*n*scale,py+2*scale),scale,0,8,navy);
     std::string hand = player.getPlate() ? "餐盘" : itemName(player.getIngredient());
     const auto& items = kitchen.getPlate().getIngredients();
     std::string tray;
@@ -427,11 +449,11 @@ void HelloWorld::drawKitchen()
     if (game.getLevel() == 3)
         heatText = "左炉 " + heatText + "    右炉 " + heat(right, lastRight, lastRightBurn);
     else heatText = "加热 " + heatText;
-    label(heatText,141,265,12,251);
+    label(heatText,141,centerY(0),12,251);
     std::string line = game.hasCombo() ? to_string(orders.getStreak())+" 连单  "+
         to_string(static_cast<int>(std::ceil(orders.getComboTime())))+"秒  奖励+"+to_string(orders.getBonus()) : "经典计分";
     if (game.getLevel()==4) line += "   "+to_string(static_cast<int>(std::ceil(game.getShiftTime())))+"秒换位";
-    label(line,141,99,12,252);
+    label(line,141,centerY(map.rows() - 1),12,252);
     if (partner) hand += "   P2 " + (partner->getPlate()?std::string("餐盘"):itemName(partner->getIngredient()));
     label("P1 " + hand + "    盘中" + (tray.empty() ? " 空" : tray),240,63,13,464);
     label(game.getFeedback().empty() ? (game.getLevel()==1 && !partner ? stationHint(station.tile) : game.getGuide()) : game.getFeedback(), 240, 79, 11, 462);

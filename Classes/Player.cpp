@@ -8,7 +8,7 @@ bool Player::isEmpty() const { return !ingredient && !plate; }
 const Ingredient* Player::getIngredient() const { return ingredient.get(); }
 const Plate* Player::getPlate() const { return plate.get(); }
 
-bool Player::move(int dr, int dc, const std::vector<std::string>& layout)
+bool Player::move(int dr, int dc, const KitchenMap& layout)
 {
     // 每次只走相邻的一格，行号向下增加。
     if (!((dr == 0 && (dc == 1 || dc == -1)) ||
@@ -16,11 +16,10 @@ bool Player::move(int dr, int dc, const std::vector<std::string>& layout)
         return false;
     const int r = row + dr;
     const int c = col + dc;
-    if (r < 0 || r >= static_cast<int>(layout.size()) ||
-        c < 0 || c >= static_cast<int>(layout[r].size()))
+    if (!layout.isWalkable(r, c))
+    {
         return false;
-    if (layout[r][c] != '.' && layout[r][c] != 'S')
-        return false;
+    }
     row = r;
     col = c;
     return true;
