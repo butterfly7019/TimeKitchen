@@ -283,6 +283,7 @@ int main(int argc, char** argv)
         const auto* held = kitchen.getPlayer().getPlate();
         CHECK(held && held->getIngredientCount() == 2);
         press("DDE");
+        CHECK(game.getFeedback().find("多了切好的蔬菜") != std::string::npos);
         CHECK(kitchen.getPlayer().isEmpty() && held->getIngredientCount() == 0);
         CHECK(plates.getCleanCount() == 1 && plates.getDirtyCount() == 1);
         CHECK(game.getOrders().getCompletedCount() == 0);
@@ -347,6 +348,29 @@ int main(int argc, char** argv)
         CHECK(kitchen.getPlates().getDirtyCount() == 0);
         press("AAE");
         CHECK(kitchen.getPlates().getTablePlate() == held);
+    }
+    else if (scenario == "dish_hint")
+    {
+        // 实际制作一份缺菜的拼盘，验证装盘、端盘和错单回收前的提示。
+        press("E1WWWWA3DDEEDDDE");
+        game.update(5.1f);
+        press("EDSSSAE");
+        CHECK(game.getFeedback().find("缺少切好的蔬菜") != std::string::npos);
+        press("E");
+        CHECK(game.getFeedback().find("缺少切好的蔬菜") != std::string::npos);
+        CHECK(game.getKitchen().getPlates().getDirtyCount() == 0);
+        press("DDE");
+        CHECK(game.getFeedback().find("缺少切好的蔬菜") != std::string::npos);
+        CHECK(game.getKitchen().getPlates().getDirtyCount() == 1);
+        CHECK(game.getOrders().getScore() == 0 && game.getOrders().getOrders().size() == 3);
+    }
+    else if (scenario == "prep_hint")
+    {
+        // 未加工食材被拒绝后仍在手中，净盘库存不变。
+        press("E1WWWWA3DDDDDDSSSAE");
+        CHECK(game.getFeedback().find("先切配") != std::string::npos);
+        CHECK(game.getKitchen().getPlayer().getIngredient());
+        CHECK(game.getKitchen().getPlates().getCleanCount() == 2);
     }
     else return 2;
     return 0;

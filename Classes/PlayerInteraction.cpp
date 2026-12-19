@@ -1,4 +1,5 @@
 ﻿#include "PlayerInteraction.h"
+#include "DishFeedback.h"
 #include <utility>
 
 std::string PlayerInteraction::processAt(Player& player, WorkStation& station, bool heating)
@@ -119,16 +120,21 @@ std::string PlayerInteraction::act(char key, const KitchenMap& layout,
             if (plates.getWasher().isBusy()) return "没有净盘，请等待清洗完成";
             return "餐盘都在使用中，请先归还或交付";
         }
-        if (player.isEmpty()) return plates.serve(player) ? "已端盘" : "没有餐盘";
+        if (player.isEmpty())
+        {
+            if (!plates.serve(player)) return "没有餐盘";
+            return "已端盘，" + DishFeedback::describe(orders.inspect(*player.getPlate()));
+        }
         if (!player.putIngredient(table)) return "装盘台不可用";
         if (!table.process(rules))
         {
             player.takeIngredient(table);
-            return "未加工完成或已烧焦，无法装盘";
+            return DishFeedback::cannotPlate(*player.getIngredient());
         }
         auto item = table.takeIngredient();
         plates.addFood(item);
-        return "已装盘，空手按 E 端盘";
+        return DishFeedback::describe(orders.inspect(*plates.getTablePlate())) +
+            "，空手按 E 端盘";
     }
     if (cell != 'O') return "这里没有工位";
     std::unique_ptr<Plate> tray;
@@ -136,10 +142,11 @@ std::string PlayerInteraction::act(char key, const KitchenMap& layout,
     const auto result = output.deliver(*tray, orders);
     if (result == DeliveryResult::success || result == DeliveryResult::wrongDish)
     {
+        // 回收会清空餐盘，必须先取得错单原因。
+        const std::string feedback = result == DeliveryResult::success ? "出餐成功" :
+            "错单，不得分。" + DishFeedback::describe(orders.inspect(*tray));
         plates.returnDirty(std::move(tray));
-        return result == DeliveryResult::success
-            ? "出餐成功，脏盘已送至洗碗台"
-            : "错单，不得分，脏盘已送至洗碗台";
+        return feedback + "，脏盘已送至洗碗台";
     }
     player.takePlate(tray);
     if (result == DeliveryResult::expired)

@@ -5,9 +5,20 @@
 #include "Order.h"
 #include "ScoreManager.h"
 
+enum class DishStatus { empty, burnt, ready, expired, noOrder, unrelated, ambiguous, incomplete };
+
+struct DishDiagnosis
+{
+    DishStatus status = DishStatus::unrelated;
+    std::string recipeName;
+    RecipeDifference difference;
+};
+
 class OrderManager
 {
 public:
+    // 只读预检，不修改订单、分数、连击或餐盘。
+    DishDiagnosis inspect(const Plate& plate) const;
     bool addOrder(const Order& order);
     void update(float dt);
     void reset();

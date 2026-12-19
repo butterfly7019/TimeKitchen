@@ -14,7 +14,26 @@ struct IngredientRequirement
     IngredientState state;
 };
 
-// 菜谱类
+// 记录同种食材的目标状态和实际状态。
+struct StateMismatch
+{
+    IngredientRequirement expected;
+    IngredientState actual;
+};
+
+// 每份食材只参与一次配对，诊断和交付使用同一套匹配规则。
+struct RecipeDifference
+{
+    std::vector<IngredientRequirement> missing;
+    std::vector<IngredientRequirement> extra;
+    std::vector<StateMismatch> wrongState;
+    std::size_t matched = 0;
+    bool invalid = false;
+
+    std::size_t changes() const { return missing.size() + extra.size() + wrongState.size(); }
+    bool exact() const { return !invalid && changes() == 0; }
+};
+
 class Recipe
 {
 private:
@@ -33,7 +52,8 @@ public:
     std::string getName() const;
     const std::vector<IngredientRequirement>& getRequirements() const { return requirements; }
 
-    // 判断餐盘是否符合菜谱
+    // 比较配方差异，食材放入顺序不影响结果。
+    RecipeDifference compare(const Plate& plate) const;
     bool matches(const Plate& plate) const;
 };
 

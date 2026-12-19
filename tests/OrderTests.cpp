@@ -3,6 +3,7 @@
 #include <string>
 
 #include "DeliveryStation.h"
+#include "DishFeedback.h"
 
 #define CHECK(condition) if (!(condition)) { std::cerr << __LINE__ << ": " #condition; return 1; }
 
@@ -134,6 +135,95 @@ int main(int argc, char** argv)
         orders.addOrder(Order(salad, 10, 10));
         add(plate);
         CHECK(deliver() == DeliveryResult::success && orders.getStreak() == 0);
+    }
+    else if (scenario == "missing")
+    {
+        // 熟土豆只能对应拼盘，提示缺少切好的蔬菜。
+        orders.addOrder(Order(salad, 20, 10));
+        orders.addOrder(Order(Recipe("拼盘", {veg, potato}), 20, 30));
+        add(plate, potato);
+        const auto report = orders.inspect(plate);
+        CHECK(report.status == DishStatus::incomplete);
+        CHECK(report.recipeName == "拼盘" && report.difference.missing.size() == 1);
+        CHECK(DishFeedback::describe(report).find("缺少切好的蔬菜") != std::string::npos);
+    }
+    else if (scenario == "quantity")
+    {
+        // 同一份食材不能重复匹配，多出的同类食材合并数量。
+        orders.addOrder(Order(salad, 20, 10));
+        add(plate);
+        add(plate);
+        add(plate);
+        const auto report = orders.inspect(plate);
+        CHECK(report.difference.extra.size() == 2);
+        CHECK(DishFeedback::describe(report).find("×2") != std::string::npos);
+        const Recipe four("四份", {veg, veg, veg, veg});
+        CHECK(four.compare(plate).missing.size() == 1);
+    }
+    else if (scenario == "state")
+    {
+        // 要求同种食材的两种状态时，先配对完全一致的那一份。
+        const IngredientRequirement mash{Type::potato, State::mashed};
+        const Recipe mixed("土豆双拼", {mash, potato});
+        orders.addOrder(Order(mixed, 20, 20));
+        add(plate, potato);
+        add(plate, {Type::potato, State::chopped});
+        const auto diff = orders.inspect(plate).difference;
+        CHECK(diff.wrongState.size() == 1 && diff.changes() == 1);
+        CHECK(diff.wrongState.front().expected.state == State::mashed);
+        CHECK(diff.wrongState.front().actual == State::chopped);
+        plate.clear();
+        add(plate, potato);
+        add(plate, mash);
+        CHECK(mixed.matches(plate));
+    }
+    else if (scenario == "ambiguity")
+    {
+        // 重复订单不造成歧义，不同配方同样接近时不猜玩家意图。
+        const Recipe combo("拼盘", {veg, potato});
+        orders.addOrder(Order(combo, 20, 30));
+        orders.addOrder(Order(combo, 30, 30));
+        add(plate, potato);
+        CHECK(orders.inspect(plate).status == DishStatus::incomplete);
+        orders.addOrder(Order(Recipe("双烤", {potato, {Type::meat, State::cooked}}), 30, 40));
+        CHECK(orders.inspect(plate).status == DishStatus::ambiguous);
+    }
+    else if (scenario == "preview")
+    {
+        // 预检不会结算、消耗餐盘或中断连击。
+        orders.addOrder(Order(salad, 20, 10));
+        orders.addOrder(Order(salad, 20, 10));
+        add(plate);
+        CHECK(deliver() == DeliveryResult::success);
+        add(plate);
+        CHECK(orders.inspect(plate).status == DishStatus::ready);
+        add(plate);
+        CHECK(orders.inspect(plate).status == DishStatus::incomplete);
+        CHECK(orders.getOrders().size() == 1 && orders.getScore() == 10);
+        CHECK(plate.getIngredientCount() == 2 && orders.getStreak() == 1);
+    }
+    else if (scenario == "priority_preview")
+    {
+        // 有效完整匹配优先，其次是已超时的完整配方，最后才是近似菜谱。
+        orders.addOrder(Order(Recipe("拼盘", {veg, potato}), 30, 30));
+        orders.addOrder(Order(salad, 1, 10));
+        add(plate);
+        CHECK(orders.inspect(plate).status == DishStatus::ready);
+        orders.update(1);
+        CHECK(orders.inspect(plate).status == DishStatus::expired);
+        orders.addOrder(Order(salad, 10, 10));
+        CHECK(orders.inspect(plate).recipeName == salad.getName());
+        CHECK(deliver() == DeliveryResult::success);
+    }
+    else if (scenario == "unrelated")
+    {
+        CHECK(orders.inspect(plate).status == DishStatus::empty);
+        add(plate, potato);
+        CHECK(orders.inspect(plate).status == DishStatus::noOrder);
+        orders.addOrder(Order(salad, 20, 10));
+        CHECK(orders.inspect(plate).status == DishStatus::unrelated);
+        add(plate, {Type::meat, State::burnt});
+        CHECK(orders.inspect(plate).status == DishStatus::burnt);
     }
     else
         return 2;
