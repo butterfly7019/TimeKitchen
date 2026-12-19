@@ -98,6 +98,70 @@ const char* stationHint(char tile)
     return "靠近工位后按提示操作";
 }
 
+std::string foodArt(const Ingredient* item)
+{
+    if (!item) return "";
+    const std::string name = item->getType()==IngredientType::meat ? "meat" :
+        item->getType()==IngredientType::vegetable ? "vegetable" : "potato";
+    switch (item->getState())
+    {
+        case IngredientState::raw: return name+"_raw";
+        case IngredientState::chopped: return name+"_chopped";
+        case IngredientState::cooked: return name+"_cooked";
+        case IngredientState::burnt: return name+"_burnt";
+        case IngredientState::mashed: return "potato_mashed";
+    }
+    return "";
+}
+
+std::string stationArt(char ch)
+{
+    switch(ch)
+    {
+        case 'B': return "prep_counter";
+        case 'I': return "ingredient_source";
+        case 'C': return "chopping_station";
+        case 'J': case 'H': return "cooking_station";
+        case 'W': return "washing_station";
+        case 'P': return "plating_station";
+        case 'O': return "delivery_station";
+        case 'X': return "mash_station";
+    }
+    return "";
+}
+
+std::string dishArt(const std::string& name)
+{
+    if (name=="沙拉") return "salad";
+    if (name=="肉排") return "steak";
+    if (name=="拼盘") return "combo";
+    if (name=="双烤餐") return "hot_duo";
+    if (name=="土豆泥") return "mashed_potato";
+    if (name=="肉排配薯泥") return "steak_mash";
+    return "plate_clean";
+}
+
+std::string trayArt(const Plate& tray)
+{
+    const auto& v=tray.getIngredients();
+    if (v.size()==1)
+    {
+        auto a=foodArt(v[0].get());
+        if (a=="vegetable_chopped") return "salad";
+        if (a=="meat_cooked") return "steak";
+        if (a=="potato_mashed") return "mashed_potato";
+    }
+    if (v.size()==2)
+    {
+        auto a=foodArt(v[0].get()), b=foodArt(v[1].get());
+        if (b<a) std::swap(a,b);
+        if (a=="meat_cooked" && b=="potato_mashed") return "steak_mash";
+        if (a=="meat_cooked" && b=="potato_cooked") return "hot_duo";
+        if (a=="potato_cooked" && b=="vegetable_chopped") return "combo";
+    }
+    return "plate_clean";
+}
+
 char command(EventKeyboard::KeyCode code)
 {
     using K = EventKeyboard::KeyCode;
@@ -169,6 +233,8 @@ bool HelloWorld::init()
     addChild(panel);
     art = cocos2d::DrawNode::create();
     panel->addChild(art);
+    marks = cocos2d::DrawNode::create();
+    panel->addChild(marks,5);
     // 新版独立保存，首次打开时兼容旧版的固定尺寸存档。
     auto* defaults = cocos2d::UserDefault::getInstance();
     if (!game.loadMap(defaults->getStringForKey("TimeKitchen.layout.v3", "")) &&
@@ -184,7 +250,16 @@ bool HelloWorld::init()
             const bool saving = game.getState() == GameState::editor &&
                 (input == 'V' || input == 'Y');
             const auto previous = saving ? game.serialize() : std::string();
+            const auto before = game.getState();
             game.handleKey(input);
+            if (game.getState()==GameState::playing)
+            {
+                if (input=='R' || before==GameState::selectLevel || before==GameState::editor)
+                    facing[0]=facing[1]="front";
+                const auto i=std::string("WASDijkl").find(input);
+                const char* dir[]={"back","left","front","right"};
+                if (i!=std::string::npos) facing[i/4]=dir[i%4];
+            }
             if (saving && previous != game.serialize())
             {
                 auto* storage = cocos2d::UserDefault::getInstance();
@@ -244,7 +319,7 @@ void HelloWorld::label(const std::string& text, float x, float y, float size, fl
     if (used == labels.size())
     {
         auto node = cocos2d::Label::createWithSystemFont(" ", "Microsoft YaHei", 24);
-        panel->addChild(node, 1);
+        panel->addChild(node, 7);
         labels.push_back(node);
     }
     auto node = labels[used++];
@@ -255,13 +330,54 @@ void HelloWorld::label(const std::string& text, float x, float y, float size, fl
     node->setScale(w > 0 ? (std::min)(size/24.f, width/w) : size/24.f);
 }
 
+// 以纹理、图集格和层级为键复用节点。资源缺失时交给文字绘制。
+bool HelloWorld::icon(const std::string& name,float x,float y,float w,float h,int z,int tile)
+{
+    if (name.empty() || missing.count(name)) return false;
+    auto& pool=batches[name+":"+to_string(z)+":"+to_string(tile)];
+    if (pool.count==pool.sprites.size())
+    {
+        const auto file=name+".png";
+        if (!cocos2d::FileUtils::getInstance()->isFileExist(file))
+        {
+            missing.insert(name);
+            return false;
+        }
+        auto sp=cocos2d::Sprite::create(file);
+        if (!sp) { missing.insert(name); return false; }
+        if (tile>=0)
+        {
+            auto size=sp->getContentSize();
+            float tw=size.width/4, th=size.height/4;
+            sp->setTextureRect(cocos2d::Rect((tile%4)*tw,(tile/4)*th,tw,th));
+        }
+        pool.sprites.push_back(sp);
+        panel->addChild(sp,z);
+    }
+    auto sp=pool.sprites[pool.count++];
+    auto size=sp->getContentSize();
+    sp->setScale(w/size.width,h/size.height);
+    sp->setPosition(x,y);
+    sp->setVisible(true);
+    return true;
+}
+
 void HelloWorld::refresh()
 {
     for (auto node : labels) node->setVisible(false);
     used = 0;
+    for (auto& entry : batches)
+    {
+        auto& pool=entry.second;
+        for (std::size_t i=0;i<pool.count;++i) pool.sprites[i]->setVisible(false);
+        pool.count=0;
+    }
+    marks->clear();
     art->clear();
-    art->drawSolidRect(Vec2(0,0), Vec2(480,320), navy);
     auto state = game.getState();
+    if (state==GameState::playing || state==GameState::editor ||
+        !icon("kitchen_bg",240,160,480,320,-1))
+        art->drawSolidRect(Vec2(0,0), Vec2(480,320), navy);
     if (state == GameState::editor)
     {
         const auto& draft = game.getDraft();
@@ -296,10 +412,14 @@ void HelloWorld::refresh()
         drawKitchen();
         return;
     }
-    art->drawSolidRect(Vec2(42,48),Vec2(438,272),panelColor);
+    art->drawSolidRect(Vec2(42,48),Vec2(438,272),Color4F(.045f,.135f,.17f,.95f));
+    icon("decoration",42,65,59,54,2);
+    icon("decoration",436,65,59,54,2);
     art->drawSolidRect(Vec2(42,268),Vec2(438,272),mint);
     if (state == GameState::menu)
     {
+        icon("player1_front",119,228,61,61,2);
+        icon("player2_front",361,228,61,61,2);
         label("限时餐厅",240,236,26,360);
         label(game.isCoop() ? "B  模式 · 双人协作" : "B  模式 · 单人",240,196,16,365);
         label(game.hasCombo() ? "T  连单奖励 · 开启（20 秒）" : "T  连单奖励 · 关闭",240,164,14,360);
@@ -385,15 +505,16 @@ void HelloWorld::drawKitchen()
         const std::string tag = rush ? "加急 " : vip ? "VIP " : "";
         std::string points = to_string(order.getBaseReward());
         if (rush || vip) points += "+" + to_string(order.getSpecialBonus());
+        icon(dishArt(recipe.getName()),308,top-23,39,39,2);
         label(tag + recipe.getName() + "   " + points + " 分   " +
-            to_string(static_cast<int>(std::ceil(time))) + " 秒",378,top-13,13,177);
+            to_string(static_cast<int>(std::ceil(time))) + " 秒",398,top-13,13,138);
         std::string detail;
         for (const auto& req : recipe.getRequirements())
         {
             if (!detail.empty()) detail += " + ";
             detail += requirement(req);
         }
-        label(detail,378,top-33,12,177);
+        label(detail,398,top-33,12,138);
         top -= 50;
     }
     float wait = game.getNextOrderDelay();
@@ -423,6 +544,21 @@ void HelloWorld::drawKitchen()
         art->drawSolidRect(Vec2(9, 82.5f), Vec2(275, 280.5f), panelColor);
         art->drawSolidRect(Vec2(9 + side, 82.5f + band), Vec2(275 - side, 280.5f - band), navy);
     }
+    const int theme=(game.getLevel()-1)*4;
+    // 大地图沿用原来的压缩边框，不挤占行走区域。
+    if (large)
+    {
+        for (int i=0;i<map.cols()-2;++i)
+            for (float cy : {82.5f+band/2,280.5f-band/2})
+                icon("kitchen_tiles",centerX(i+1),cy,dx,band,1,theme+2);
+        for (float cx : {9+side/2,275-side/2})
+        {
+            for (int i=1;i<map.rows()-1;++i)
+                icon("kitchen_tiles",cx,centerY(i),side,dy,1,theme+2);
+            for (float cy : {82.5f+band/2,280.5f-band/2})
+                icon("kitchen_tiles",cx,cy,side,band,1,theme+3);
+        }
+    }
     const int border = large ? 1 : 0;
     for (int r = border; r < map.rows() - border; ++r)
     {
@@ -434,6 +570,9 @@ void HelloWorld::drawKitchen()
             Color4F color = cell == '#' ? panelColor : floor ?
                 Color4F(0.29f,0.41f,0.50f,1) : Color4F(0.57f,0.30f,0.12f,1);
             art->drawSolidRect(Vec2(x-w,y-h),Vec2(x+w,y+h),color);
+            bool edge=(r==0 || r==map.rows()-1) && (c==0 || c==map.cols()-1);
+            int tile=cell=='#' ? (edge?3:2) : (r+c)%2;
+            icon("kitchen_tiles",x,y,dx,dy,1,theme+tile);
             if (cell == '#' || floor) continue;
             std::string title, status;
             if (cell == 'B')
@@ -482,33 +621,57 @@ void HelloWorld::drawKitchen()
                 title = "出餐";
                 status = partner ? "E/F" : "E";
             }
-            label(title,x,y+h*0.46f,11*scale,2*w-1);
-            label(status,x,y-h*0.39f,10*scale,2*w-1);
+            const float size=(std::min)(dx,dy);
+            if (icon(stationArt(cell),x,y,size,size,2))
+            {
+                std::string detail;
+                if (cell=='C') detail=foodArt(kitchen.getBoard().getIngredient());
+                if (cell=='H'||cell=='J') detail=foodArt(burner.getIngredient());
+                if (cell=='B') detail=foodArt(kitchen.getCounterItem(r,c));
+                if (cell=='P' && tablePlate) detail=trayArt(*tablePlate);
+                if (cell=='W' && plates.getDirtyCount()) detail="plate_dirty";
+                if (!detail.empty())
+                    icon(detail,x+w*.48f,y+h*.34f,size*.57f,size*.57f,3);
+                if ((cell=='W' && washer.isBusy()) || (cell=='P' && !tablePlate) ||
+                    ((cell=='H'||cell=='J') && burner.getIngredient()))
+                {
+                    marks->drawSolidRect(Vec2(x-w,y-h+2),Vec2(x+w,y+1),navy);
+                    label(status,x,y-h*.38f+1,9*scale,2*w-1);
+                }
+            }
+            else
+            {
+                marks->drawSolidRect(Vec2(x-w,y-h),Vec2(x+w,y+h),panelColor);
+                label(title,x,y+h*0.46f,11*scale,2*w-1);
+                label(status,x,y-h*0.39f,10*scale,2*w-1);
+            }
             if ((cell == 'H' || cell == 'J') && burner.getIngredient())
-                art->drawSolidRect(Vec2(x-w,y-h),Vec2(x-w+2*w*burner.getProgress(),y-h+2),
+                marks->drawSolidRect(Vec2(x-w,y-h),Vec2(x-w+2*w*burner.getProgress(),y-h+2),
                     burner.getIngredient()->getState() == IngredientState::cooked ? orange : mint);
             if (partner && ((peer.row == r && peer.col == c) ||
                 (peerCounter.row == r && peerCounter.col == c)))
-                art->drawSolidRect(Vec2(x-w,y-h-2),Vec2(x+w,y-h),orange);
+                marks->drawSolidRect(Vec2(x-w,y-h-2),Vec2(x+w,y-h),orange);
             if ((station.row == r && station.col == c) ||
                 (counter.row == r && counter.col == c))
             {
-                art->drawSolidRect(Vec2(x-w,y+h),Vec2(x+w,y+h+2),mint);
+                marks->drawSolidRect(Vec2(x-w,y+h),Vec2(x+w,y+h+2),mint);
             }
         }
     }
-    if (partner)
-    {
-        float x=centerX(partner->getCol()), y=centerY(partner->getRow());
-        art->drawSolidCircle(Vec2(x,y),12*scale,0,24,orange);
-        label("P2",x,y,12*scale,22*scale);
-    }
-    float px = centerX(player.getCol()), py = centerY(player.getRow());
-    art->drawSolidCircle(Vec2(px,py-3*scale),10*scale,0,24,mint);
-    art->drawSolidCircle(Vec2(px,py+2*scale),7*scale,0,24,Color4F(1,0.78f,0.50f,1));
-    for (int n = -1; n <= 1; ++n)
-        art->drawSolidCircle(Vec2(px+5*n*scale,py+9*scale),4*scale,0,16,Color4F(1,1,1,1));
-    for (int n : {-1,1}) art->drawSolidCircle(Vec2(px+3*n*scale,py+2*scale),scale,0,8,navy);
+    auto chef=[&](const Player& owner,int i) {
+        float x=centerX(owner.getCol()),y=centerY(owner.getRow());
+        float sz=(std::min)(dx,dy);
+        std::string name=i?"player2_":"player1_";
+        if (!icon(name+facing[i],x,y,sz,sz,4))
+        {
+            marks->drawSolidCircle(Vec2(x,y),10*scale,0,24,i?orange:mint);
+            label(i?"P2":"P1",x,y,10*scale,sz);
+        }
+        auto item=owner.getPlate()?trayArt(*owner.getPlate()):foodArt(owner.getIngredient());
+        if (!item.empty()) icon(item,x+sz*.29f,y-sz*.22f,sz*.55f,sz*.55f,6);
+    };
+    chef(player,0);
+    if (partner) chef(*partner,1);
     const auto describePlate = [](const Plate* tray) {
         if (!tray) return std::string("空");
         const auto& items = tray->getIngredients();
