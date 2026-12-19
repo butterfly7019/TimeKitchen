@@ -38,8 +38,8 @@ namespace
             "##########",
             "#I.C..H..#",
             "#........#",
-            "#..####..#",
-            "#..####..#",
+            "#..BBBB..#",
+            "#..BBBB..#",
             "#........#",
             "#.S...P.O#",
             "##########",
@@ -170,6 +170,7 @@ std::string GameManager::getGuide() const
 {
     if (state != GameState::playing) return "";
     if (level == 4) return "土豆切熟后压泥。取料台和切配台定时互换";
+    if (coop && level == 1) return "共享备餐台：靠近同一格，P1 空格 / P2 回车存取食材";
     if (coop) return "共享工位和餐盘，队友可接手加工";
     if (level == 3) return "土豆先切，肉直接烤。双炉错峰，先熟先装";
     if (level == 2) return "左上取料，左下切配，上方加热，右下装盘，右上交付";
@@ -234,11 +235,13 @@ void GameManager::handleKey(char key)
         return;
     }
     if (state != GameState::playing) return;
-    const std::string alt = "ijklfg789";
+    // 第一关使用空格和回车区分两位玩家的备餐操作。
+    if (level != 1 && (key == ' ' || key == '\r')) return;
+    const std::string alt = "ijklfg789\r";
     auto at = alt.find(key);
     bool second = at != std::string::npos;
     if (second && !coop) return;
-    if (second) key = "WASDEQ123"[at];
+    if (second) key = "WASDEQ123 "[at];
     int before = orders.getCompletedCount();
     feedback = kitchen->act(key, layout, orders, second);
     if (second) { std::replace(feedback.begin(),feedback.end(), 'E', 'F'); std::replace(feedback.begin(),feedback.end(), 'Q', 'G'); }

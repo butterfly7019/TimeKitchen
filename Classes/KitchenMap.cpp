@@ -42,15 +42,27 @@ int KitchenMap::spawnIndex() const
 
 StationTarget KitchenMap::stationAt(int row, int col) const
 {
+    // 同时靠近加工工位和备餐台时，保留原有加工键的行为。
+    static const std::string stations = "ICHPOJX";
+    const auto target = adjacent(row, col, stations);
+    return target.row >= 0 ? target : counterAt(row, col);
+}
+
+StationTarget KitchenMap::counterAt(int row, int col) const
+{
+    return adjacent(row, col, "B");
+}
+
+StationTarget KitchenMap::adjacent(int row, int col, const std::string& tiles) const
+{
     // 按上、右、下、左选取首个工位，地图校验也遵循这个优先级。
     constexpr int offsets[][2] = {{-1, 0}, {0, 1}, {1, 0}, {0, -1}};
-    static const std::string stations = "ICHPOJX";
     for (const auto& offset : offsets)
     {
         const int r = row + offset[0];
         const int c = col + offset[1];
         const char cell = tile(r, c);
-        if (stations.find(cell) != std::string::npos)
+        if (tiles.find(cell) != std::string::npos)
         {
             return {r, c, cell};
         }

@@ -25,6 +25,31 @@ StationTarget PlayerInteraction::findAdjacentStation(
     return layout.stationAt(player.getRow(), player.getCol());
 }
 
+const Ingredient* PlayerInteraction::getCounterItem(int row, int col) const
+{
+    const auto it = counters.find({row, col});
+    return it == counters.end() ? nullptr : it->second.getIngredient();
+}
+
+std::string PlayerInteraction::useCounter(Player& player, const StationTarget& target)
+{
+    if (target.tile != 'B')
+    {
+        return "请先靠近中央备餐台";
+    }
+    if (player.getPlate())
+    {
+        return "备餐台只存食材，请先放回餐盘";
+    }
+
+    auto& counter = counters[{target.row, target.col}];
+    if (player.isEmpty())
+    {
+        return player.takeIngredient(counter) ? "已取回食材" : "这格备餐台是空的";
+    }
+    return player.putIngredient(counter) ? "已放到备餐台，队友也可以取走" : "这格已有食材，请换一个空位";
+}
+
 std::string PlayerInteraction::act(char key, const KitchenMap& layout,
                                    OrderManager& orders, bool second)
 {
@@ -42,7 +67,16 @@ std::string PlayerInteraction::act(char key, const KitchenMap& layout,
         other->getCol() == player.getCol()+dc) return "队友在前方";
     if (dr || dc)
         return player.move(dr, dc, layout) ? "" : "前方不可通行";
-    const char cell = findAdjacentStation(layout,second).tile;
+    if (key == ' ')
+    {
+        return useCounter(player, layout.counterAt(player.getRow(), player.getCol()));
+    }
+    const auto target = findAdjacentStation(layout, second);
+    const char cell = target.tile;
+    if (key == 'E' && cell == 'B')
+    {
+        return useCounter(player, target);
+    }
     if (cell == '\0')
     {
         return "请先靠近工位";

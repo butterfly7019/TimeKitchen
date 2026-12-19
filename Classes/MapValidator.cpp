@@ -27,7 +27,8 @@ std::string MapValidator::check(const KitchenMap& map, int level)
             cells += tile;
         }
     }
-    if (cells.find_first_not_of(required + "#.") != std::string::npos)
+    const std::string allowed = required + (level == 1 ? "#.B" : "#.");
+    if (cells.find_first_not_of(allowed) != std::string::npos)
     {
         return "存在本关不支持的格子";
     }
@@ -45,6 +46,7 @@ std::string MapValidator::check(const KitchenMap& map, int level)
     const int spawn = map.spawnIndex();
     pending.push(spawn);
     seen[spawn] = true;
+    std::vector<bool> accessibleCounters(cells.size(), false);
     int reached = 0;
     std::string access;
     while (!pending.empty())
@@ -53,6 +55,12 @@ std::string MapValidator::check(const KitchenMap& map, int level)
         pending.pop();
         ++reached;
         access += map.stationAt(map.rowOf(pos), map.colOf(pos)).tile;
+        // 逐格校验备餐台，不能只检查是否存在一个可达的台面。
+        const auto counter = map.counterAt(map.rowOf(pos), map.colOf(pos));
+        if (counter.row >= 0)
+        {
+            accessibleCounters[map.index(counter.row, counter.col)] = true;
+        }
         // 外围已验证为墙，可行走格的四个邻居不会越界。
         for (int next : {pos - map.cols(), pos + 1, pos + map.cols(), pos - 1})
         {
@@ -66,6 +74,11 @@ std::string MapValidator::check(const KitchenMap& map, int level)
     if (reached < 2 || reached != 1 + std::count(cells.begin(), cells.end(), '.'))
     {
         return "请连通所有空地，并保留双人出生空间";
+    }
+    if (std::count(accessibleCounters.begin(), accessibleCounters.end(), true) !=
+        std::count(cells.begin(), cells.end(), 'B'))
+    {
+        return "存在无法存取食材的备餐台";
     }
     if (required.find_first_not_of(access, 1) != std::string::npos)
     {

@@ -26,6 +26,7 @@ target_compile_features(map_tests PRIVATE cxx_std_14)
 if(MSVC)
     target_compile_options(map_tests PRIVATE /utf-8)
 endif()
-foreach(scenario levels delivery coop editor storage invalid shift)
+foreach(scenario levels delivery coop editor storage invalid shift
+                 counter_slots counter_handoff counter_cooking counter_plate counter_reach)
     add_test(NAME map_${scenario} COMMAND map_tests ${scenario})
 endforeach()

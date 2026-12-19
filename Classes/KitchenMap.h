@@ -29,6 +29,7 @@ public:
     char tile(int row, int col) const;
     int spawnIndex() const;
     StationTarget stationAt(int row, int col) const;
+    StationTarget counterAt(int row, int col) const;
     void swapTiles(int first, int second);
     bool toggleWall(int pos);
     void shiftStations();
@@ -36,5 +37,6 @@ public:
     static KitchenMap decode(const std::string& data);
 
 private:
+    StationTarget adjacent(int row, int col, const std::string& tiles) const;
     Grid grid;
 };

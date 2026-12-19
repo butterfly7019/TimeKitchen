@@ -80,6 +80,7 @@ list(APPEND GAME_HEADER
      Classes/Ingredient.h
      Classes/IngredientRuleManager.h
      Classes/WorkStation.h
+     Classes/PrepCounter.h
      Classes/ChoppingStation.h
      Classes/CookingStation.h
      Classes/PlatingStation.h

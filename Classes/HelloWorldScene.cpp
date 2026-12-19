@@ -85,6 +85,7 @@ const char* stationHint(char tile)
 {
     switch (tile)
     {
+        case 'B': return "备餐台 · 空格放下食材，空手按空格取回";
         case 'X': return "压泥台 · 手持熟土豆按交互键";
         case 'I': return "取料台 · 1 蔬菜  2 肉  3 土豆";
         case 'C': return "切配台 · E 放入食材或取回";
@@ -101,6 +102,8 @@ char command(EventKeyboard::KeyCode code)
     using K = EventKeyboard::KeyCode;
     switch (code)
     {
+        case K::KEY_SPACE: return ' ';
+        case K::KEY_ENTER: return '\r';
         case K::KEY_CAPITAL_W:
         case K::KEY_W: return 'W';
         case K::KEY_CAPITAL_A:
@@ -298,6 +301,10 @@ void HelloWorld::refresh()
     {
         label("已暂停",240,212,26,330);
         label("P 继续     R 重开     M 主菜单",240,156,17,360);
+        if (game.getLevel() == 1)
+        {
+            label("备餐台存取食材    P1 空格    P2 回车", 240, 132, 13, 370);
+        }
         label("P1 操作 E 取料 123    P2 操作 F 取料 789", 240, 107, 14, 370);
         label("加热 5 秒成熟，继续 3 秒烧焦",240,77,14,370);
     }
@@ -355,6 +362,9 @@ void HelloWorld::drawKitchen()
     const auto* partner = kitchen.getPartner();
     auto peer = kitchen.findAdjacentStation(map,true);
     const StationTarget station = kitchen.findAdjacentStation(map);
+    const auto counter = map.counterAt(player.getRow(), player.getCol());
+    const auto peerCounter = partner ? map.counterAt(partner->getRow(), partner->getCol())
+                                     : StationTarget{-1, -1, 0};
 
     // 保留上下边墙的提示区域，角色和工位共用同一套格心坐标。
     const float dx = 266.0f / map.cols();
@@ -377,6 +387,18 @@ void HelloWorld::drawKitchen()
             art->drawSolidRect(Vec2(x-w,y-h),Vec2(x+w,y+h),color);
             if (cell == '#' || floor) continue;
             std::string title, status;
+            if (cell == 'B')
+            {
+                const auto* item = kitchen.getCounterItem(r, c);
+                const bool nearFirst = counter.row == r && counter.col == c;
+                const bool nearSecond = peerCounter.row == r && peerCounter.col == c;
+                const Color4F wood = item ? Color4F(0.47f, 0.30f, 0.16f, 1)
+                                          : Color4F(0.31f, 0.23f, 0.18f, 1);
+                art->drawSolidRect(Vec2(x-w,y-h), Vec2(x+w,y+h), wood);
+                title = nearFirst && nearSecond ? "空格/回车" :
+                        nearFirst ? "空格" : nearSecond ? "回车" : "备餐";
+                status = itemName(item);
+            }
             if (cell == 'X') { title="压泥"; status="熟土豆"; }
             if (cell == 'I')
             {
@@ -409,9 +431,11 @@ void HelloWorld::drawKitchen()
             if ((cell == 'H' || cell == 'J') && burner.getIngredient())
                 art->drawSolidRect(Vec2(x-w,y-h),Vec2(x-w+2*w*burner.getProgress(),y-h+2),
                     burner.getIngredient()->getState() == IngredientState::cooked ? orange : mint);
-            if (partner && peer.row==r && peer.col==c)
+            if (partner && ((peer.row == r && peer.col == c) ||
+                (peerCounter.row == r && peerCounter.col == c)))
                 art->drawSolidRect(Vec2(x-w,y-h-2),Vec2(x+w,y-h),orange);
-            if (station.row == r && station.col == c)
+            if ((station.row == r && station.col == c) ||
+                (counter.row == r && counter.col == c))
             {
                 art->drawSolidRect(Vec2(x-w,y+h),Vec2(x+w,y+h+2),mint);
             }

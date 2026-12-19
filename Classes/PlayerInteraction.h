@@ -1,7 +1,9 @@
 ﻿#pragma once
 #include <memory>
 #include <string>
-#include <vector>
+#include <map>
+#include <utility>
+#include "PrepCounter.h"
 
 #include "Player.h"
 #include "ChoppingStation.h"
@@ -21,6 +23,9 @@ private:
     CookingStation secondStove;
     PlatingStation table;
     DeliveryStation output;
+    // 两名玩家共用同一组台面，重开时随本局交互对象一起释放。
+    std::map<std::pair<int, int>, PrepCounter> counters;
+    std::string useCounter(Player& player, const StationTarget& target);
     std::unique_ptr<Plate> plate{new Plate};
     std::string processAt(Player& player, WorkStation& station, bool heating);
 
@@ -34,6 +39,7 @@ public:
     StationTarget findAdjacentStation(
         const KitchenMap& layout, bool second = false) const;
 
+    const Ingredient* getCounterItem(int row, int col) const;
     const Player& getPlayer() const { return first; }
     const Plate& getPlate() const { return plate ? *plate : (first.getPlate() ? *first.getPlate() : *partner->getPlate()); }
     const ChoppingStation& getBoard() const { return board; }
