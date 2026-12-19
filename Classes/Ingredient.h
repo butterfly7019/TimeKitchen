@@ -1,8 +1,8 @@
 #pragma once
-//ÃèÊöÊ³ÎïµÄÌØµã
+//æè¿°é£Ÿç‰©çš„ç‰¹ç‚¹
 #include <iostream>
 
-//ÈıÖÖ²»Í¬µÄÊ³Îï
+//ä¸‰ç§ä¸åŒçš„é£Ÿç‰©
 enum class IngredientType
 {
 	potato,
@@ -10,13 +10,14 @@ enum class IngredientType
 	meat
 };
 
-//Ê³ÎïµÄÈıÖÖ×´Ì¬
+//é£ŸæçŠ¶æ€
 enum class IngredientState
 {
 	raw,
 	chopped,
 	cooked,
-	burnt
+	burnt,
+    mashed
 };
 
 class Ingredient
@@ -25,7 +26,7 @@ private:
 	IngredientType type;
 	IngredientState state;
 public:
-	Ingredient(IngredientType type) :type(type), state(IngredientState::raw) {}//¹¹Ôìº¯Êı
+	Ingredient(IngredientType type) :type(type), state(IngredientState::raw) {}//æ„é€ å‡½æ•°
 
 	IngredientType getType() const;
 	IngredientState getState() const;

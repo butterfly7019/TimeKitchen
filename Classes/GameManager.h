@@ -1,7 +1,7 @@
 #pragma once
 #include "PlayerInteraction.h"
 
-enum class GameState { menu, selectLevel, playing, paused, result };
+enum class GameState { menu, editor, selectLevel, playing, paused, result };
 
 class GameManager
 {
@@ -15,11 +15,24 @@ private:
     OrderManager orders;
     std::string feedback;
     std::size_t nextOrder = 0;
+    bool coop = false, combo = true;
+    float shiftTime = 25;
+    int cursor = 8, anchor = -1;
+    std::vector<std::string> saved, draft;
+    void edit(char key);
     void start(int number);
     void releaseOrders();
     bool allResolved() const;
 
 public:
+    bool isCoop() const { return coop; }
+    bool hasCombo() const { return combo; }
+    float getShiftTime() const { return shiftTime; }
+    int getCursor() const { return cursor; }
+    int getAnchor() const { return anchor; }
+    const std::vector<std::string>& getDraft() const { return draft; }
+    std::string serialize() const;
+    bool loadMap(const std::string& data);
     float getNextOrderDelay() const;
     std::string getGuide() const;
     void handleKey(char key);

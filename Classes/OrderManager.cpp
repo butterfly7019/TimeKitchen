@@ -17,6 +17,9 @@ int OrderManager::getExpiredCount() const { return expiredCount; }
 
 void OrderManager::update(float dt)
 {
+    if (dt <= 0) return;
+    comboTime -= dt;
+    if (comboTime <= 0) breakCombo();
     for (auto it = orders.begin(); it != orders.end(); )
     {
         it->update(dt);
@@ -24,6 +27,7 @@ void OrderManager::update(float dt)
         {
             expiredRecipes.push_back(it->getRecipe());
             ++expiredCount;
+            breakCombo();
             it = orders.erase(it);
         }
         else
@@ -44,7 +48,14 @@ bool OrderManager::completeOrder(Plate& plate)
     {
         if (!it->isExpired() && it->getRecipe().matches(plate))
         {
-            score += it->getReward();
+            if (comboEnabled)
+            {
+                ++streak;
+                lastBonus = (std::min)(15, 5 * (streak-1));
+                comboTime = 20;
+                bonus += lastBonus;
+            }
+            score += it->getReward() + lastBonus;
             ++completedCount;
             orders.erase(it);
             plate.clear();
@@ -56,6 +67,8 @@ bool OrderManager::completeOrder(Plate& plate)
 
 void OrderManager::reset()
 {
+    breakCombo();
+    bonus = 0;
     orders.clear();
     expiredRecipes.clear();
     score = completedCount = expiredCount = 0;

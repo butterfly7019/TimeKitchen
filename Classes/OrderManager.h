@@ -10,7 +10,16 @@ private:
     int completedCount = 0;
     int expiredCount = 0;
 
+    int streak = 0, bonus = 0, lastBonus = 0;
+    float comboTime = 0;
+    bool comboEnabled = true;
 public:
+    void breakCombo() { streak = lastBonus = 0; comboTime = 0; }
+    void setCombo(bool on) { comboEnabled = on; breakCombo(); }
+    int getStreak() const { return streak; }
+    int getBonus() const { return bonus; }
+    int getLastBonus() const { return lastBonus; }
+    float getComboTime() const { return comboTime; }
     bool addOrder(const Order& order);
     bool matchesExpiredOrder(const Plate& plate) const;
     const std::vector<Order>& getOrders() const;

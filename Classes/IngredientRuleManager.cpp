@@ -1,36 +1,33 @@
 #include "IngredientRuleManager.h"
 
-//ÅĞ¶ÏÄÜ²»ÄÜÇĞ
+//åˆ¤æ–­èƒ½ä¸èƒ½åˆ‡
 bool IngredientRuleManager::canChop(const Ingredient& ingredient)
 {
-    if (ingredient.getType() == IngredientType::meat) //Èâ²»ÇĞ
+    if (ingredient.getType() == IngredientType::meat) //è‚‰ä¸åˆ‡
         return 0;
     else {
-        if (ingredient.getState() == IngredientState::raw) //ÉúµÄÍÁ¶¹ºÍÊß²ËÒªÇĞ
+        if (ingredient.getState() == IngredientState::raw) //ç”Ÿçš„åœŸè±†å’Œè”¬èœè¦åˆ‡
             return 1;
         else
             return 0;
     }
 }
 
-//ÅĞ¶ÏÄÜ²»ÄÜÖó
+//åˆ¤æ–­èƒ½ä¸èƒ½ç…®
 bool IngredientRuleManager::canCook(const Ingredient& ingredient)
 {
-    if (ingredient.getType() == IngredientType::vegetable) //Êß²Ë²»Öó
-        return 0;
-    else if (ingredient.getType() == IngredientType::potato && ingredient.getState() == IngredientState::raw)//Ã»ÇĞµÄÍÁ¶¹²»Öó
-        return 0;
-    if (ingredient.getState() == IngredientState::cooked || ingredient.getState() == IngredientState::burnt) // ÒÑÊì»òÉÕ½¹²»ÄÜÔÙÖó
-        return 0;
-
-    return 1;
+    return (ingredient.getType() == IngredientType::potato &&
+            ingredient.getState() == IngredientState::chopped) ||
+           (ingredient.getType() == IngredientType::meat &&
+            ingredient.getState() == IngredientState::raw);
 }
 
-
-//ÅĞ¶ÏÄÜ²»ÄÜ°ÚÅÌ
+//åˆ¤æ–­èƒ½ä¸èƒ½æ‘†ç›˜
 bool IngredientRuleManager::canPlate(const Ingredient& ingredient)
 {
-    //ÉÕºıµÄ²»ÄÜ°ÚÅÌ£¬ÍÁ¶¹£¬ÈâºÍÊß²Ë·ûºÏ¶ÔÓ¦×´Ì¬Ôò¿ÉÒÔ°ÚÅÌ
+    //çƒ§ç³Šçš„ä¸èƒ½æ‘†ç›˜ï¼ŒåœŸè±†ï¼Œè‚‰å’Œè”¬èœç¬¦åˆå¯¹åº”çŠ¶æ€åˆ™å¯ä»¥æ‘†ç›˜
+    if (ingredient.getState() == IngredientState::mashed)
+        return ingredient.getType() == IngredientType::potato;
     if (ingredient.getState() == IngredientState::burnt)
         return false;
     if (ingredient.getType() == IngredientType::potato && ingredient.getState() == IngredientState::cooked)

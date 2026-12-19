@@ -1,7 +1,7 @@
 ﻿#include "PlayerInteraction.h"
 #include <utility>
 
-std::string PlayerInteraction::processAt(WorkStation& station, bool heating)
+std::string PlayerInteraction::processAt(Player& player, WorkStation& station, bool heating)
 {
     if (player.isEmpty())
     {
@@ -19,8 +19,9 @@ std::string PlayerInteraction::processAt(WorkStation& station, bool heating)
 }
 
 StationTarget PlayerInteraction::findAdjacentStation(
-    const std::vector<std::string>& layout) const
+    const std::vector<std::string>& layout, bool second) const
 {
+    const Player& player = second && partner ? *partner : first;
     // 相邻工位不止一个时，按上、右、下、左的顺序选取。
     constexpr int offsets[][2] = {{-1, 0}, {0, 1}, {1, 0}, {0, -1}};
     for (const auto& offset : offsets)
@@ -34,7 +35,7 @@ StationTarget PlayerInteraction::findAdjacentStation(
         }
 
         const char tile = layout[row][col];
-        if (tile == 'I' || tile == 'C' || tile == 'H' || tile == 'J' ||
+        if (tile == 'X' || tile == 'I' || tile == 'C' || tile == 'H' || tile == 'J' ||
             tile == 'P' || tile == 'O')
         {
             return {row, col, tile};
@@ -45,8 +46,11 @@ StationTarget PlayerInteraction::findAdjacentStation(
 }
 
 std::string PlayerInteraction::act(char key, const std::vector<std::string>& layout,
-                                   OrderManager& orders)
+                                   OrderManager& orders, bool second)
 {
+    if (second && !partner) return "";
+    Player& player = second ? *partner : first;
+    const Player* other = second ? &first : partner.get();
     if (key == 'Q')
     {
         if (player.getPlate() && !player.getPlate()->getIngredientCount()) return "餐盘已空";
@@ -54,9 +58,11 @@ std::string PlayerInteraction::act(char key, const std::vector<std::string>& lay
     }
     int dr = (key == 'S') - (key == 'W');
     int dc = (key == 'D') - (key == 'A');
+    if ((dr || dc) && other && other->getRow() == player.getRow()+dr &&
+        other->getCol() == player.getCol()+dc) return "队友在前方";
     if (dr || dc)
         return player.move(dr, dc, layout) ? "" : "前方不可通行";
-    const char cell = findAdjacentStation(layout).tile;
+    const char cell = findAdjacentStation(layout,second).tile;
     if (cell == '\0')
     {
         return "请先靠近工位";
@@ -69,13 +75,15 @@ std::string PlayerInteraction::act(char key, const std::vector<std::string>& lay
         return player.takeIngredient(IngredientSource(type)) ? "取料成功" : "手中已有物品";
     }
     if (key != 'E') return "按 E 操作";
-    if (cell == 'I') return "1 蔬菜   2 肉   3 土豆";
-    if (cell == 'J') return processAt(secondStove, true);
+    if (cell == 'I') return second ? "7 蔬菜   8 肉   9 土豆" : "1 蔬菜   2 肉   3 土豆";
+    if (cell == 'X') return player.mashPotato() ? "已压成土豆泥，可装盘" : "请拿熟土豆来压泥";
+    if (cell == 'J') return processAt(player, secondStove, true);
     if (cell == 'C' || cell == 'H')
-        return cell == 'C' ? processAt(board, false) : processAt(stove, true);
+        return cell == 'C' ? processAt(player, board, false) : processAt(player, stove, true);
     if (cell == 'P')
     {
         if (player.getPlate()) return player.putPlate(plate) ? "已放回餐盘" : "台面已满";
+        if (!plate) return "餐盘在队友手中";
         if (player.isEmpty()) return player.takePlate(plate) ? "已端盘" : "没有餐盘";
         if (!plate || !player.putIngredient(table)) return "装盘台不可用";
         if (!table.process(rules))
@@ -96,6 +104,7 @@ std::string PlayerInteraction::act(char key, const std::vector<std::string>& lay
         plate = std::move(tray);
         return "出餐成功，空盘已归位";
     }
+    orders.breakCombo();
     player.takePlate(tray);
     if (result == DeliveryResult::expired)
     {

@@ -21,7 +21,8 @@ struct StationTarget
 class PlayerInteraction
 {
 private:
-    Player player;
+    Player first;
+    std::unique_ptr<Player> partner;
     IngredientRuleManager rules;
     ChoppingStation board;
     CookingStation stove;
@@ -29,18 +30,20 @@ private:
     PlatingStation table;
     DeliveryStation output;
     std::unique_ptr<Plate> plate{new Plate};
-    std::string processAt(WorkStation& station, bool heating);
+    std::string processAt(Player& player, WorkStation& station, bool heating);
 
 public:
     PlayerInteraction(int spawnRow, int spawnCol)
-        : player(spawnRow, spawnCol) {}
+        : first(spawnRow, spawnCol) {}
+    void addPartner(int row, int col) { partner.reset(new Player(row,col)); }
+    const Player* getPartner() const { return partner.get(); }
 
     // 未找到相邻工位时，返回 {-1, -1, '\0'}。
     StationTarget findAdjacentStation(
-        const std::vector<std::string>& layout) const;
+        const std::vector<std::string>& layout, bool second = false) const;
 
-    const Player& getPlayer() const { return player; }
-    const Plate& getPlate() const { return plate ? *plate : *player.getPlate(); }
+    const Player& getPlayer() const { return first; }
+    const Plate& getPlate() const { return plate ? *plate : (first.getPlate() ? *first.getPlate() : *partner->getPlate()); }
     const ChoppingStation& getBoard() const { return board; }
     const CookingStation& getStove() const { return stove; }
     const CookingStation& getSecondStove() const { return secondStove; }
@@ -49,5 +52,5 @@ public:
         stove.update(dt, rules);
         secondStove.update(dt, rules);
     }
-    std::string act(char key, const std::vector<std::string>& layout, OrderManager& orders);
+    std::string act(char key, const std::vector<std::string>& layout, OrderManager& orders, bool second = false);
 };

@@ -24,5 +24,12 @@ public:
     bool putIngredient(WorkStation& station);
     bool takePlate(std::unique_ptr<Plate>& other);
     bool putPlate(std::unique_ptr<Plate>& other);
+    bool mashPotato()
+    {
+        if (!ingredient || ingredient->getType() != IngredientType::potato ||
+            ingredient->getState() != IngredientState::cooked) return false;
+        ingredient->setState(IngredientState::mashed);
+        return true;
+    }
     bool discard();
 };
