@@ -162,12 +162,25 @@ std::string trayArt(const Plate& tray)
     return "plate_clean";
 }
 
+std::string controlHint(std::string text)
+{
+    if (text.compare(0,3,"P2 ")==0)
+    {
+        auto pos=text.find(" F");
+        if (pos!=std::string::npos) text.replace(pos,2," 右Shift");
+        pos=text.find(" G");
+        if (pos!=std::string::npos) text.replace(pos,2," /");
+    }
+    return text;
+}
+
 char command(EventKeyboard::KeyCode code)
 {
     using K = EventKeyboard::KeyCode;
     switch (code)
     {
         case K::KEY_SPACE: return ' ';
+        case K::KEY_KP_ENTER:
         case K::KEY_ENTER: return '\r';
         case K::KEY_CAPITAL_W:
         case K::KEY_W: return 'W';
@@ -194,8 +207,12 @@ char command(EventKeyboard::KeyCode code)
         case K::KEY_LEFT_ARROW: return 'j';
         case K::KEY_DOWN_ARROW: return 'k';
         case K::KEY_RIGHT_ARROW: return 'l';
+        // 保留原指令字符和 F/G，避免改变 GameManager 的双人路由。
+        case K::KEY_RIGHT_SHIFT:
+        case K::KEY_PERIOD:
         case K::KEY_CAPITAL_F:
         case K::KEY_F: return 'f';
+        case K::KEY_SLASH:
         case K::KEY_CAPITAL_G:
         case K::KEY_G: return 'g';
         case K::KEY_7: return '7';
@@ -424,8 +441,8 @@ void HelloWorld::refresh()
         label(game.isCoop() ? "B  模式 · 双人协作" : "B  模式 · 单人",240,196,16,365);
         label(game.hasCombo() ? "T  连单奖励 · 开启（20 秒）" : "T  连单奖励 · 关闭",240,164,14,360);
         label("E  选择关卡      L  关卡编辑器",240,126,17,370);
-        label("P1   WASD  移动    E  操作    Q  丢弃    123  取料",240,92,12,375);
-        label("P2   方向键 移动    F  操作    G  丢弃    789  取料",240,67,12,375);
+        label("P1   WASD  移动    E  操作    Q 丢弃   空格存取   123 取料",240,92,12,375);
+        label("P2  方向键移动   右Shift 操作   / 丢弃   回车存取   789 取料",240,67,12,375);
     }
     else if (state == GameState::selectLevel)
     {
@@ -447,13 +464,13 @@ void HelloWorld::refresh()
         label("P 继续     R 重开     M 主菜单",240,156,17,360);
         if (game.getLayout().hasCounters())
         {
-            label("备餐台存取食材    P1 空格    P2 回车", 240, 132, 13, 370);
+            label("备餐台：持食材放下，空手取回    P1 空格   P2 回车", 240, 132, 13, 370);
         }
         if (game.getLevel() != 1)
         {
             label("加急：前半程 +10    VIP：每过 1/4 时限由 +15 降 5 分", 240, 181, 12, 370);
         }
-        label("P1 操作 E 取料 123    P2 操作 F 取料 789", 240, 107, 14, 370);
+        label("P1  E 操作 Q 丢弃    P2  右Shift 操作 / 丢弃", 240, 107, 14, 370);
         label("加热 5 秒成熟，继续 3 秒烧焦",240,77,14,370);
     }
     else
@@ -467,7 +484,7 @@ void HelloWorld::refresh()
         const int base = orders.getScore() - orders.getBonus() - orders.getSpecialTotal();
         label("基础 " + to_string(base) + "   特殊单 +" + to_string(orders.getSpecialTotal()) +
               "   连单 +" + to_string(orders.getBonus()), 240, 117, 13, 370);
-        label(game.getFeedback(), 240, 96, 11, 370);
+        label(controlHint(game.getFeedback()), 240, 96, 11, 370);
         label("R 重新开始     M 主菜单",240,73,15,360);
     }
 }
@@ -619,7 +636,7 @@ void HelloWorld::drawKitchen()
             if (cell == 'O')
             {
                 title = "出餐";
-                status = partner ? "E/F" : "E";
+                status = partner ? "E/右Shift" : "E";
             }
             const float size=(std::min)(dx,dy);
             if (icon(stationArt(cell),x,y,size,size,2))
@@ -711,10 +728,30 @@ void HelloWorld::drawKitchen()
     std::string stock = "净盘 " + to_string(plates.getCleanCount()) +
         "    待洗 " + to_string(plates.getDirtyCount());
     if (washer.isBusy()) stock += "    清洗中 " + to_string(washSeconds) + " 秒";
-    else if (plates.getDirtyCount()) stock += partner ? "    洗碗台 E / F" : "    洗碗台 E";
+    else if (plates.getDirtyCount()) stock += partner ? "    洗碗台 E 或右Shift" : "    洗碗台 E";
     label(stock, 240, 49, 11, 462);
-    label(game.getFeedback().empty() ? (game.getLevel()==1 && !partner ? stationHint(station.tile) : game.getGuide()) : game.getFeedback(), 240, 79, 11, 462);
-    if (partner) label("P1  E / Q / 123     P2  F / G / 789     取料顺序：菜 肉 土豆",240,33,12,465);
+    label(game.getFeedback().empty() ? (game.getLevel()==1 && !partner ? stationHint(station.tile) : game.getGuide()) : controlHint(game.getFeedback()), 240, 79, 11, 462);
+    // 存取键专门指向备餐格，即使身旁还有切配台也能使用。
+    auto prepHint = [&](const Player& who, const StationTarget& slot, bool p2) -> std::string {
+        if (slot.row < 0) return "";
+        std::string prefix = p2 ? "P2 回车" : "P1 空格";
+        if (who.getPlate()) return p2 ? "P2 请先放回餐盘" : "P1 请先放回餐盘";
+        const auto* stockItem = kitchen.getCounterItem(slot.row,slot.col);
+        if (who.getIngredient())
+        {
+            if (stockItem) return p2 ? "P2 此格已占用" : "P1 此格已占用";
+            return prefix + "放下" + itemName(who.getIngredient());
+        }
+        return prefix + (stockItem ? "取回" + itemName(stockItem) : "存取（此格为空）");
+    };
+    auto tip = prepHint(player,counter,false);
+    if (partner)
+    {
+        auto other = prepHint(*partner,peerCounter,true);
+        if (!other.empty()) tip += (tip.empty() ? "" : "    ")+other;
+    }
+    if (!tip.empty()) label("备餐台   "+tip,240,33,12,465);
+    else if (partner) label("P1  E 操作 Q 丢弃 空格存取     P2  右Shift 操作 / 丢弃 回车存取",240,33,12,465);
     else label(game.getLevel()==1?game.getGuide():stationHint(station.tile),240,33,13,462);
     label("WASD / 方向键移动    P 暂停    R 重开    M 菜单",240,13,12,465);
 }
