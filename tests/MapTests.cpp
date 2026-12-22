@@ -1,6 +1,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "GameManager.h"
 #include "MapValidator.h"
@@ -10,8 +11,9 @@
 
 int main(int argc, char** argv)
 {
-    if (argc != 2) return 2;
+    if (argc < 2) return 2;
     const std::string scenario = argv[1];
+    if (argc != (scenario == "flow" ? 4 : 2)) return 2;
     GameManager game;
     const auto press = [&game](const std::string& keys) {
         for (char key : keys)
@@ -34,6 +36,41 @@ int main(int argc, char** argv)
         }
     };
 
+    if (scenario == "flow")
+    {
+        const bool coop = std::string(argv[2]) == "2";
+        const int level = std::stoi(argv[3]);
+        if (coop) press("B");
+        press("E" + std::to_string(level));
+        CHECK(game.getState() == GameState::playing && game.isCoop() == coop && game.getLevel() == level);
+        const float start = game.getRemainingTime();
+        const auto timers = [&game]() {
+            std::vector<float> values{game.getRemainingTime(), game.getShiftTime()};
+            for (const auto& order : game.getOrders().getOrders())
+                values.push_back(order.getRemainingTime());
+            return values;
+        };
+        game.update(2);
+        press("P");
+        const auto paused = timers();
+        game.update(20);
+        CHECK(game.getState() == GameState::paused && paused.size() > 2 && timers() == paused);
+        press("P");
+        game.update(1);
+        CHECK(game.getRemainingTime() == start - 3);
+        press("R");
+        CHECK(game.getRemainingTime() == start && game.getOrders().getScore() == 0);
+
+        // 模拟无人操作直到结算，限制循环次数，防止计时回归导致测试挂起。
+        for (int i = 0; i < start * 10 + 10 && game.getState() == GameState::playing; ++i)
+            game.update(0.1f);
+        CHECK(game.getState() == GameState::result);
+        press("R");
+        CHECK(game.getState() == GameState::playing && game.getRemainingTime() == start);
+        press("M");
+        CHECK(game.getState() == GameState::menu);
+        return 0;
+    }
     if (scenario == "levels")
     {
         // 所有关卡必须可达，重开后恢复原始布局。

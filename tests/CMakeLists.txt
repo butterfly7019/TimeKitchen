@@ -35,3 +35,8 @@ foreach(scenario levels delivery coop editor storage invalid shift
                  zone_exchange twin_cooking moving_mash moving_exchange expanded_editor expanded_coop)
     add_test(NAME map_${scenario} COMMAND map_tests ${scenario})
 endforeach()
+foreach(players 1 2)
+    foreach(level RANGE 1 4)
+        add_test(NAME flow_${players}p_level_${level} COMMAND map_tests flow ${players} ${level})
+    endforeach()
+endforeach()
