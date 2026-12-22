@@ -21,6 +21,9 @@ char command(EventKeyboard::KeyCode code)
     using K = EventKeyboard::KeyCode;
     switch (code)
     {
+    case K::KEY_U:
+    case K::KEY_CAPITAL_U:
+        return 'U';
     case K::KEY_N:
     case K::KEY_CAPITAL_N:
         return 'N';

@@ -61,6 +61,7 @@ void OrderManager::reset()
     orders.clear();
     expiredRecipes.clear();
     completedCount = 0;
+    wrongCount = 0;
 }
 
 bool OrderManager::matchesExpiredOrder(const Plate& plate) const

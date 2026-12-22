@@ -1,6 +1,7 @@
 #pragma once
 #include "KitchenMap.h"
 #include "LevelMechanic.h"
+#include "GameStatistics.h"
 #include "PlayerInteraction.h"
 
 enum class GameState { menu, editor, selectLevel, playing, paused, result };
@@ -27,6 +28,8 @@ private:
     KitchenMap layout;
     std::unique_ptr<PlayerInteraction> kitchen;
     OrderManager orders;
+    GameStatistics statistics;
+    bool tutorial = false;
     std::string feedback;
     std::size_t nextOrder = 0;
     bool coop = false, combo = true;
@@ -41,6 +44,10 @@ private:
     bool allResolved() const;
 
 public:
+    const GameStatistics& getStatistics() const { return statistics; }
+    bool inTutorial() const { return tutorial; }
+    int tutorialStep() const;
+    char tutorialTarget() const;
     bool isCoop() const { return coop; }
     bool hasCombo() const { return combo; }
     float getShiftTime() const { return mechanic ? mechanic->secondsToShift() : 0.f; }
@@ -58,6 +65,7 @@ public:
     GameState getState() const { return state; }
     LevelSummary levelSummary(int number) const;
     int getLevel() const { return level; }
+    bool isCustomLevel() const { return level == 4 && !playingDefaultMap && !saved.empty(); }
     int getTarget() const { return target; }
     float getRemainingTime() const { return remaining; }
     const KitchenMap& getLayout() const { return layout; }

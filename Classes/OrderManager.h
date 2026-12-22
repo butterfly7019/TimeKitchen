@@ -25,6 +25,7 @@ public:
 
     const std::vector<Order>& getOrders() const { return orders; }
     int getCompletedCount() const { return completedCount; }
+    int getWrongCount() const { return wrongCount; }
     int getExpiredCount() const { return static_cast<int>(expiredRecipes.size()); }
 
     void setCombo(bool enabled) { scoring.setCombo(enabled); }
@@ -46,5 +47,6 @@ private:
     std::vector<Order> orders;
     std::vector<Recipe> expiredRecipes;
     int completedCount = 0;
+    int wrongCount = 0;
     ScoreManager scoring;
 };

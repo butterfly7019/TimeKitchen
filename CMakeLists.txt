@@ -85,6 +85,7 @@ list(APPEND GAME_SOURCE
 list(APPEND GAME_HEADER
      Classes/AppDelegate.h
      Classes/GameScene.h
+     Classes/GameStatistics.h
      Classes/GameRenderer.h
      Classes/GameAudio.h
      Classes/InputController.h

@@ -37,6 +37,8 @@ void GameManager::start(int number, bool useDefault)
     const int spawnCol = layout.colOf(spawn);
 
     level = number;
+    statistics = {};
+    tutorial = false;
     playingDefaultMap = useDefault;
     target = selected.targetScore;
     remaining = selected.timeLimitSeconds;
@@ -121,11 +123,37 @@ std::string GameManager::getGuide() const
     return "① 到左上方取料台按 1 拿蔬菜";
 }
 
+int GameManager::tutorialStep() const
+{
+    if (!tutorial) return 0;
+    const auto& player = kitchen->getPlayer();
+    if (player.getPlate()) return 6;
+    if (kitchen->getPlates().getTablePlate()) return 5;
+    if (auto item = player.getIngredient())
+        return item->getState() == IngredientState::raw ? 2 : 4;
+    return kitchen->getBoard().isEmpty() ? 1 : 3;
+}
+
+char GameManager::tutorialTarget() const
+{
+    switch (tutorialStep())
+    {
+    case 1: return 'I';
+    case 2:
+    case 3: return 'C';
+    case 4:
+    case 5: return 'P';
+    case 6: return 'O';
+    default: return 0;
+    }
+}
+
 void GameManager::handleKey(char key)
 {
     pendingSave = false;
     if (key == 'M')
     {
+        tutorial = false;
         feedback.clear();
         state = GameState::menu;
         return;
@@ -148,6 +176,12 @@ void GameManager::handleKey(char key)
     }
     if (state == GameState::selectLevel)
     {
+        if (key == 'U' && !coop)
+        {
+            start(1);
+            tutorial = state == GameState::playing;
+            return;
+        }
         if (key >= '1' && key <= '4') start(key - '0');
         // 保留自定义存档，允许单独体验默认第四关。
         else if (key == '5' && !saved.empty()) start(4, true);
@@ -161,6 +195,23 @@ void GameManager::handleKey(char key)
         return;
     }
     if (state != GameState::playing) return;
+    if (tutorial)
+    {
+        if (key == 'U')
+        {
+            start(1);
+            feedback = "练习已跳过，正式计时开始";
+            return;
+        }
+        // 练习只开放当前步骤，避免停表期间囤积食材。
+        if (std::string("WASD").find(key) == std::string::npos &&
+            (key != (tutorialStep() == 1 ? '1' : 'E') ||
+             kitchen->findAdjacentStation(layout, false).tile != tutorialTarget()))
+        {
+            feedback = "靠近金框工位，按右侧提示操作";
+            return;
+        }
+    }
     // 使用空格和回车区分两位玩家的备餐操作。
     if ((key == ' ' || key == '\r') && !layout.hasCounters()) return;
     const std::string alt = "ijklfg789\r";
@@ -174,6 +225,13 @@ void GameManager::handleKey(char key)
     if (coop && !feedback.empty()) feedback = (second ? "P2 " : "P1 ") + feedback;
     if (orders.getCompletedCount() > before)
     {
+        if (tutorial)
+        {
+            start(1);
+            feedback = "练习完成！正式开店，重新制作第一单";
+            return;
+        }
+        statistics.recordDelivery(second, orders.getStreak());
         if (orders.getLastSpecialBonus())
             feedback += "  特殊单 +" + std::to_string(orders.getLastSpecialBonus());
         if (orders.getLastBonus())
@@ -184,7 +242,7 @@ void GameManager::handleKey(char key)
 
 void GameManager::update(float dt)
 {
-    if (state != GameState::playing || !(dt > 0)) return;
+    if (state != GameState::playing || tutorial || !(dt > 0)) return;
     dt = (std::min)(dt, remaining);
     const int expired = orders.getExpiredCount();
     const bool first = kitchen->getStove().getIsHeating();
@@ -210,6 +268,7 @@ void GameManager::update(float dt)
     }
     const bool firstBurnt = first && !kitchen->getStove().getIsHeating();
     const bool secondBurnt = second && !kitchen->getSecondStove().getIsHeating();
+    statistics.burnt += static_cast<int>(firstBurnt) + static_cast<int>(secondBurnt);
     std::string warning = washed ? "餐盘洗净，已归还装盘台 " : "";
     if (firstBurnt) warning += level == 3 ? "左炉烧焦 " : "食材烧焦 ";
     if (secondBurnt) warning += "右炉烧焦 ";

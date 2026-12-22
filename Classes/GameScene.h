@@ -38,6 +38,7 @@ private:
     GameAudio audio;
     GameRenderer renderer{game, effects, audio};
     float frameTime = 0;
+    bool offeredTutorial = false;
 
     void handleInput(char input);
     void showFeedback();

@@ -3,6 +3,7 @@
 DeliveryResult DeliveryStation::deliver(Plate& plate, OrderManager& manager) const
 {
     const auto reject = [&manager](DeliveryResult reason) {
+        if (reason == DeliveryResult::wrongDish) ++manager.wrongCount;
         manager.breakCombo();
         return reason;
     };

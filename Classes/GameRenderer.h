@@ -60,6 +60,10 @@ class GameRenderer
     const GameAudio& audio;
     void drawHelp();
     void drawOrders();
+    void drawTutorial();
+    void drawResult();
+    void star(float x, float y, float radius, bool earned);
+    void box(float x, float y, float w, float h, float r, cocos2d::Color4F fill);
     void drawPlayerCard(const Player& owner, bool second, float left, float width, const std::string& held,
                         const std::string& hint);
     // 节点由场景树持有，缓存仅用于复用。

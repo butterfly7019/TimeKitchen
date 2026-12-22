@@ -33,11 +33,14 @@ using std::to_string;
 
 namespace
 {
+const Color4F pine(.045f, .185f, .175f, .98f), gold(.99f, .74f, .32f, 1);
+const Color4F sea(.085f, .32f, .30f, 1), clay(.77f, .265f, .115f, 1);
 const Color3B subtle(176, 201, 220);
 const Color3B amber(255, 202, 103);
 const Color3B coral(255, 132, 120);
 const Color3B sky(106, 198, 255);
 const Color3B jade(98, 231, 193);
+const Color4F subtleStar(.55f, .69f, .65f, 1);
 const Color4F navy(0.06f, 0.12f, 0.20f, 1);
 const Color4F panelColor(0.11f, 0.21f, 0.32f, 1);
 const Color4F mint(0.18f, 0.81f, 0.64f, 1);
@@ -83,7 +86,7 @@ const char* stoveStatus(const CookingStation& stove, int secondsUntilBurn)
     }
     if (item->getState() == IngredientState::cooked)
     {
-        return secondsUntilBurn <= 1 ? "将焦" : "可取出";
+        return secondsUntilBurn <= 2 ? "快取" : "可取出";
     }
     return "加热中";
 }
@@ -267,6 +270,16 @@ bool GameRenderer::icon(const std::string& name, float x, float y, float w, floa
     return true;
 }
 
+void GameRenderer::box(float x, float y, float w, float h, float r, Color4F fill)
+{
+    float l = x - w / 2, b = y - h / 2;
+    art->drawSolidRect(Vec2(l + r, b), Vec2(l + w - r, b + h), fill);
+    art->drawSolidRect(Vec2(l, b + r), Vec2(l + w, b + h - r), fill);
+    for (float cx : {l + r, l + w - r})
+        for (float cy : {b + r, b + h - r})
+            art->drawSolidCircle(Vec2(cx, cy), r, 0, 20, fill);
+}
+
 void GameRenderer::refresh()
 {
     for (auto node : labels)
@@ -329,22 +342,13 @@ void GameRenderer::refresh()
         drawKitchen();
         return;
     }
-    const Color4F pine(.045f, .185f, .175f, .98f), gold(.99f, .74f, .32f, 1);
-    const Color4F sea(.085f, .32f, .30f, 1), clay(.77f, .265f, .115f, 1);
-    auto box = [&](float x, float y, float w, float h, float r, Color4F fill) {
-        float l = x - w / 2, b = y - h / 2;
-        art->drawSolidRect(Vec2(l + r, b), Vec2(l + w - r, b + h), fill);
-        art->drawSolidRect(Vec2(l, b + r), Vec2(l + w, b + h - r), fill);
-        for (float cx : {l + r, l + w - r})
-            for (float cy : {b + r, b + h - r})
-                art->drawSolidCircle(Vec2(cx, cy), r, 0, 20, fill);
-    };
     box(240, 157, 398, 254, 17, navy);
     box(240, 161, 398, 254, 17, gold);
     box(240, 161, 394, 250, 16, pine);
     icon("decoration", 43, 48, 48, 48, 2);
     icon("decoration", 437, 48, 48, 48, 2);
-    label(audio.isMuted() ? "N   开启声音" : "N   静音", 240, 48, 10, 115);
+    if (state != GameState::selectLevel || game.isCoop())
+        label(audio.isMuted() ? "N   开启声音" : "N   静音", 240, 48, 10, 115);
     if (state == GameState::menu)
     {
         float bob = 2.3f * std::sin(effects.phase * 3);
@@ -390,6 +394,7 @@ void GameRenderer::refresh()
                   x + 21, y - 2, 11, 110);
             label("目标  " + to_string(info.target) + " 分", x + 21, y - 21, 12, 110);
         }
+        if (!game.isCoop()) label("U   练习制作沙拉（不计时）", 240, 48, 10, 220, amber);
         label(game.levelSummary(4).custom ? "1–3  常规关卡     4  自定义     5  默认第四关     M  返回"
                                           : "数字键 1–4  进入关卡      M  返回",
               240, 69, 11, 344);
@@ -411,21 +416,120 @@ void GameRenderer::refresh()
     }
     else
     {
-        const auto& orders = game.getOrders();
-        label(orders.getScore() >= game.getTarget() ? "达标！" : "未达标", 240, 226, 26, 350);
-        label("第 " + to_string(game.getLevel()) + " 关   得分 " + to_string(orders.getScore()) + " / " +
-                  to_string(game.getTarget()),
-              240, 179, 19, 360);
-        label("完成 " + to_string(orders.getCompletedCount()) + " 单    超时 " +
-                  to_string(orders.getExpiredCount()) + " 单",
-              240, 143, 16, 350);
-        const int base = orders.getScore() - orders.getBonus() - orders.getSpecialTotal();
-        label("基础 " + to_string(base) + "   特殊单 +" + to_string(orders.getSpecialTotal()) + "   连单 +" +
-                  to_string(orders.getBonus()),
-              240, 117, 13, 370);
-        label(InputController::controlHint(game.getFeedback()), 240, 96, 11, 370);
-        label("R 重新开始     M 主菜单", 240, 73, 15, 360);
+        drawResult();
     }
+}
+
+void GameRenderer::star(float x, float y, float radius, bool earned)
+{
+    // 从中心分三角形填充，避免凹多边形在不同显卡上的填充差异。
+    const auto layer = [&](float size, float offset, Color4F color) {
+        Vec2 points[10];
+        const Vec2 center(x, y + offset);
+        for (int i = 0; i < 10; ++i)
+        {
+            const float angle = i * 0.62831853f;
+            const float r = i % 2 ? size * .49f : size;
+            points[i] = center + Vec2(std::sin(angle) * r, std::cos(angle) * r);
+        }
+        for (int i = 0; i < 10; ++i)
+            art->drawTriangle(center, points[i], points[(i + 1) % 10], color);
+    };
+    layer(radius, earned ? -1.f : 0.f, earned ? clay : subtleStar);
+    layer(radius * (earned ? .89f : .75f), 0, earned ? gold : sea);
+}
+
+void GameRenderer::drawResult()
+{
+    const auto& orders = game.getOrders();
+    const auto& stats = game.getStatistics();
+    const int score = orders.getScore();
+    const int target = game.getTarget();
+    const int stars = GameStatistics::rating(score, target);
+    const auto name =
+        game.isCustomLevel() ? std::string("自定义厨房") : game.levelSummary(game.getLevel()).name;
+
+    label("第 " + to_string(game.getLevel()) + " 关   " + name + "   /   " +
+              (stars ? "挑战成功" : "未达目标"),
+          240, 269, 15, 295, stars ? jade : coral);
+    icon("player1_front", 103, 234, 53, 53, 2);
+    icon(game.isCoop() ? "player2_front" : "delivery_station", 377, 234, 53, 53, 2);
+    for (int i = 0; i < 3; ++i)
+        star(240 + (i - 1) * 41, i == 1 ? 241 : 237, i == 1 ? 19 : 16, i < stars);
+    label(to_string(score) + " 分", 240, 206, 23, 158, amber);
+    label(stars == 3 ? "三星达成"
+                     : "还差 " + to_string(GameStatistics::threshold(target, stars + 1) - score) +
+                           (stars ? " 分升星" : " 分达标"),
+          240, 187, 11, 180);
+
+    const int base = score - orders.getBonus() - orders.getSpecialTotal();
+    label("基础 " + to_string(base) + "     特殊单 +" + to_string(orders.getSpecialTotal()) + "     连单 +" +
+              to_string(orders.getBonus()),
+          240, 170, 11, 330, jade);
+    const auto metric = [&](int index, const char* image, const char* title, int value, Color3B color) {
+        const float x = 96 + 72 * index;
+        box(x, 139, 67, 40, 6, sea);
+        if (index == 2)
+        {
+            art->drawSolidCircle(Vec2(x - 13, 146), 8, 0, 24, gold);
+            art->drawSolidCircle(Vec2(x - 13, 146), 6.5f, 0, 24, pine);
+            art->drawSegment(Vec2(x - 13, 150), Vec2(x - 13, 146), .9f, gold);
+            art->drawSegment(Vec2(x - 13, 146), Vec2(x - 10, 144), .9f, gold);
+        }
+        else if (index == 4)
+        {
+            art->drawTriangle(Vec2(x - 12, 154), Vec2(x - 19, 145), Vec2(x - 12, 145), gold);
+            art->drawTriangle(Vec2(x - 14, 137), Vec2(x - 7, 147), Vec2(x - 14, 147), gold);
+        }
+        else
+            icon(image, x - 13, 146, 19, 19, 2);
+        label(value < 0 ? "关" : to_string(value), x + 12, 146, 15, 28, color);
+        label(title, x, 127, 10, 61);
+    };
+    metric(0, "delivery_station", "完成", orders.getCompletedCount(), jade);
+    metric(1, "plate_dirty", "错单", orders.getWrongCount(), coral);
+    metric(2, "", "超时", orders.getExpiredCount(), amber);
+    metric(3, "meat_burnt", "烧焦", stats.burnt, coral);
+    metric(4, "", "最高连单", game.hasCombo() ? stats.bestStreak : -1, jade);
+
+    if (game.isCoop())
+    {
+        label("P1  出餐 " + to_string(stats.deliveries[0]) + " 单", 155, 108, 11, 134, sky);
+        label("P2  出餐 " + to_string(stats.deliveries[1]) + " 单", 325, 108, 11, 134, coral);
+    }
+    const float y = game.isCoop() ? 91 : 99;
+    label("星级门槛", 98, y, 10, 62, jade);
+    for (int i = 1; i <= 3; ++i)
+    {
+        const float x = 173 + (i - 1) * 90;
+        for (int k = 0; k < i; ++k)
+            star(x - 9 - 10 * k, y, 5.6f, true);
+        label(to_string(GameStatistics::threshold(target, i)) + " 分", x + 16, y, 10.5f, 43);
+    }
+    box(167, 69, 130, 22, 7, clay);
+    box(313, 69, 130, 22, 7, sea);
+    label("R   再来一局", 167, 69, 12, 116);
+    label("M   主菜单", 313, 69, 12, 116);
+}
+
+void GameRenderer::drawTutorial()
+{
+    const int step = game.tutorialStep();
+    const char* images[] = {"vegetable_raw", "chopping_station", "vegetable_chopped", "plating_station",
+                            "salad",         "delivery_station"};
+    const char* actions[] = {"取一份蔬菜",     "切配蔬菜", "取回切好的菜",
+                             "将蔬菜放进餐盘", "端起沙拉", "交付第一份沙拉"};
+    const char* destinations[] = {"左上取料台", "上方切配台",   "留在切配台旁",
+                                  "右下装盘台", "留在装盘台旁", "右下出餐台"};
+    box(378, 207, 188, 146, 8, pine);
+    label("沙拉练习     " + to_string(step) + " / 6", 378, 266, 13, 160, amber);
+    for (int i = 0; i < 6; ++i)
+        box(308 + i * 28, 252, 24, 3, 1, i < step ? gold : sea);
+    icon(images[step - 1], 378, 225, 42, 42, 2);
+    label(actions[step - 1], 378, 195, 14, 172);
+    label(destinations[step - 1], 378, 177, 11, 170, jade);
+    box(378, 153, 130, 20, 6, clay);
+    label(step == 1 ? "按 1  取蔬菜" : "按 E  操作", 378, 153, 12, 120);
 }
 
 void GameRenderer::drawKitchen()
@@ -445,18 +549,34 @@ void GameRenderer::drawKitchen()
     const int lastProgress = static_cast<int>(100 * stove.getProgress());
     const int lastBurnSeconds = static_cast<int>(std::ceil(stove.getTimeUntilBurn()));
     art->drawSolidRect(Vec2(9, 285), Vec2(472, 315), panelColor);
-    label("第 " + to_string(game.getLevel()) + " 关", 40, 300, 14, 56);
-    const auto clockColor = lastSecond <= 10 ? coral : lastSecond <= 30 ? amber : Color3B::WHITE;
-    label("剩余 " + to_string(lastSecond) + " 秒", 114, 300, 14, 88, clockColor);
-    label("得分 " + to_string(orders.getScore()) + " / " + to_string(game.getTarget()), 218, 300, 14, 110,
-          jade);
-    std::string combo = game.hasCombo() ? "连单 × " + to_string(orders.getStreak()) : "基础计分";
-    if (game.hasCombo() && orders.getStreak() > 0)
-        combo += "   " + to_string(int(std::ceil(orders.getComboTime()))) + "秒  奖励+" +
-                 to_string(orders.getBonus());
-    if (game.getShiftTime() > 0) combo += "   " + to_string(int(std::ceil(game.getShiftTime()))) + "秒换位";
-    label(combo, 378, 300, 12, 180, amber);
-    drawOrders();
+    if (game.inTutorial())
+    {
+        label("新手练习     /     不计时，不计分", 141, 300, 13, 256, jade);
+        label("U   跳过练习", 378, 300, 13, 170, amber);
+        drawTutorial();
+    }
+    else
+    {
+        label("第 " + to_string(game.getLevel()) + " 关", 40, 300, 14, 56);
+        if (lastSecond <= 10)
+        {
+            const float pulse = .30f + .10f * std::sin(effects.phase * 5);
+            box(114, 300, 86, 22, 5, Color4F(pulse, .09f, .10f, 1));
+        }
+        const auto clockColor = lastSecond <= 10 ? coral : lastSecond <= 30 ? amber : Color3B::WHITE;
+        label("剩余 " + to_string(lastSecond) + " 秒", 114, 300, 14, 88, clockColor);
+        label("得分 " + to_string(orders.getScore()) + " / " + to_string(game.getTarget()), 218, 300, 14, 110,
+              jade);
+        std::string combo = game.hasCombo() ? "连单 × " + to_string(orders.getStreak()) : "基础计分";
+        if (game.hasCombo() && orders.getStreak() > 0)
+            combo += "   " + to_string(int(std::ceil(orders.getComboTime()))) + "秒  奖励+" +
+                     to_string(orders.getBonus());
+        if (game.getShiftTime() > 0)
+            combo += "   " + to_string(int(std::ceil(game.getShiftTime()))) + "秒换位";
+        label(combo, 378, 300, 12, 180, amber);
+        drawOrders();
+    }
+
     const auto& map = game.getLayout();
     const auto* partner = kitchen.getPartner();
     auto peer = kitchen.findAdjacentStation(map, true);
@@ -603,6 +723,14 @@ void GameRenderer::drawKitchen()
                         burnt ? Color4F(.17f, .11f, .1f, 1 - t) : Color4F(wash ? .36f : 1.f, .94f, 1, 1 - t));
                 }
             }
+            if (game.inTutorial() && cell == game.tutorialTarget())
+            {
+                const float tip = y + h + 4 + 1.4f * std::sin(effects.phase * 4);
+                marks->drawTriangle(Vec2(x, tip), Vec2(x - 6, tip + 7), Vec2(x + 6, tip + 7), gold);
+                const float glow = 1.5f + .7f * std::sin(effects.phase * 4);
+                for (float pad = 0; pad < glow; pad += .6f)
+                    marks->drawRect(Vec2(x - w - pad, y - h - pad), Vec2(x + w + pad, y + h + pad), gold);
+            }
             if (partner &&
                 ((peer.row == r && peer.col == c) || (peerCounter.row == r && peerCounter.col == c)))
                 marks->drawSolidRect(Vec2(x - w, y - h - 2), Vec2(x + w, y - h), orange);
@@ -693,10 +821,11 @@ void GameRenderer::drawKitchen()
     const auto drawStove = [&](float x, float width, const std::string& name, const CookingStation& unit,
                                int progress, int burn) {
         const auto* item = unit.getIngredient();
-        const bool danger = item && (item->getState() == IngredientState::burnt ||
-                                     (item->getState() == IngredientState::cooked && burn <= 1));
-        statusCell(x, 90.5f, width, "cooking_station", name + heat(unit, progress, burn),
-                   danger                ? coral
+        const bool danger = item && item->getState() == IngredientState::burnt;
+        const bool urgent = item && item->getState() == IngredientState::cooked && burn <= 2;
+        const auto detail = urgent ? "快取！" + to_string(burn) + "秒" : heat(unit, progress, burn);
+        statusCell(x, 90.5f, width, "cooking_station", name + detail,
+                   (danger || urgent)    ? coral
                    : unit.getIsHeating() ? amber
                                          : subtle);
     };
@@ -725,6 +854,13 @@ void GameRenderer::drawKitchen()
     if (partner)
         drawPlayerCard(*partner, true, 243, 229, handText(*partner), prepHint(*partner, peerCounter, true));
 
+    if (game.inTutorial())
+    {
+        label(effects.noticeTime > 0 ? effects.notice : "W A S D 移动到金框旁，按右侧提示操作", 240, 28, 12,
+              455, amber);
+        label("完成后从零分开始正式关卡     U 跳过     P 暂停     M 菜单", 240, 10, 10, 455, subtle);
+        return;
+    }
     const auto guide = game.getGuide();
     const auto hint = !partner && station.tile && station.tile != '.' ? stationHint(station.tile) : guide;
     const bool visible = effects.noticeTime > 0;
@@ -755,13 +891,18 @@ void GameRenderer::drawOrders()
         const bool vip = order.getKind() == OrderKind::vip;
         const Color4F accent = vip ? Color4F(0.70f, 0.54f, 1.f, 1.f) : rush ? orange : mint;
         art->drawSolidRect(Vec2(284, top - height), Vec2(287, top), time <= 10 ? red : accent);
+        if (time <= 10)
+        {
+            const float width = 2 + 1.2f * std::sin(effects.phase * 5);
+            art->drawSolidRect(Vec2(472 - width, top - height), Vec2(472, top), red);
+        }
         const std::string tag = rush ? "加急 " : vip ? "VIP " : "";
         std::string points = to_string(order.getBaseReward());
         if (rush || vip) points += "+" + to_string(order.getSpecialBonus());
         icon(dishArt(recipe.getName()), 308, top - height / 2, height - 5, height - 5, 2);
         label(tag + recipe.getName() + "   " + points + " 分   " +
                   to_string(static_cast<int>(std::ceil(time))) + " 秒",
-              398, top - height * .28f, 12, 138);
+              398, top - height * .28f, 12, 138, time <= 10 ? coral : Color3B::WHITE);
         std::string detail;
         for (const auto& req : recipe.getRequirements())
         {
@@ -793,6 +934,11 @@ void GameRenderer::drawPlayerCard(const Player& owner, bool second, float left, 
     const auto image = owner.getPlate() ? trayArt(*owner.getPlate()) : foodArt(owner.getIngredient());
     if (!image.empty()) icon(image, left + width / 2 - 8, 66, 17, 17, 4);
     label("手持   " + held, left + width * .75f, 66, 11, width * .5f - 9);
+    if (game.inTutorial())
+    {
+        label("本次练习只需移动、取菜和操作", 240, 49, 10, 384, subtle);
+        return;
+    }
     const std::string controls =
         second ? "右Shift 操作    / 丢弃    回车 存取" : "E 操作    Q 丢弃    空格 存取";
     label(hint.empty() ? controls : hint, left + (width + 38) / 2, 49, 10, width - 47,

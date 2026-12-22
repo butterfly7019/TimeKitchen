@@ -138,6 +138,7 @@ bool GameScene::init()
 void GameScene::handleInput(char input)
 {
     if (!input) return;
+    if (input == 'U' && !game.inTutorial() && game.getState() != GameState::selectLevel) return;
     if (input == 'N')
     {
         audio.toggle();
@@ -162,6 +163,12 @@ void GameScene::handleInput(char input)
     }
     const bool saving = game.getState() == GameState::editor && (input == 'V' || input == 'Y');
     const auto before = game.getState();
+    if (before == GameState::selectLevel && !game.isCoop())
+    {
+        if (input == '1' && !offeredTutorial) input = 'U';
+        if (input == 'U') offeredTutorial = true;
+    }
+    const bool practicing = game.inTutorial();
     const bool active = before == GameState::playing && input != 'R';
     const int score = game.getOrders().getScore();
     const auto mover = std::string("WASDijkl").find(input);
@@ -187,6 +194,14 @@ void GameScene::handleInput(char input)
         washing = game.getKitchen().getPlates().getWasher().isBusy();
     }
     game.handleKey(input);
+    if (practicing && !game.inTutorial() && game.getState() == GameState::playing)
+    {
+        effects = {};
+        showFeedback();
+        audio.play(input == 'E' ? "serve" : "tap");
+        renderer.refresh();
+        return;
+    }
     if (input == 'R' || game.getState() != GameState::playing)
         effects.noticeTime = 0;
     else if (active)
@@ -270,6 +285,8 @@ void GameScene::update(float dt)
     };
     const auto& k = game.getKitchen();
     const auto previousLeft = stage(k.getStove()), previousRight = stage(k.getSecondStove());
+    const auto leftTime = k.getStove().getTimeUntilBurn();
+    const auto rightTime = k.getSecondStove().getTimeUntilBurn();
     float remaining = game.getRemainingTime();
     effects.noticeTime = (std::max)(0.f, effects.noticeTime - dt);
     const auto previousFeedback = game.getFeedback();
@@ -285,7 +302,9 @@ void GameScene::update(float dt)
     const auto changedTo = [&](IngredientState target) {
         return (left == target && previousLeft != target) || (right == target && previousRight != target);
     };
-    if (expired != orders.getExpiredCount() || changedTo(IngredientState::burnt) ||
+    const bool nearBurn = (left == IngredientState::cooked && leftTime > 2 && k.getStove().getTimeUntilBurn() <= 2) ||
+                          (right == IngredientState::cooked && rightTime > 2 && k.getSecondStove().getTimeUntilBurn() <= 2);
+    if (expired != orders.getExpiredCount() || changedTo(IngredientState::burnt) || nearBurn ||
         (remaining > 10 && game.getRemainingTime() <= 10))
         audio.play("late");
     else if (changedTo(IngredientState::cooked))
