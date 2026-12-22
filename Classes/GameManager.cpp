@@ -5,138 +5,7 @@
 
 #include "Recipe.h"
 #include "MapValidator.h"
-
-namespace
-{
-    constexpr float kShiftInterval = 25.0f;
-
-    struct OrderConfig
-    {
-        Recipe recipe;
-        float timeoutSeconds;
-        int reward;
-        float arrival;
-        OrderKind kind;
-        OrderConfig(const Recipe& dish, float seconds, int points, float at = 0,
-                    OrderKind kind = OrderKind::normal)
-            : recipe(dish), timeoutSeconds(seconds), reward(points), arrival(at), kind(kind) {}
-    };
-
-    struct LevelConfig
-    {
-        const char* name;
-        float timeLimitSeconds;
-        int targetScore;
-        int plateCount;
-        float washSeconds;
-        std::vector<std::string> layout;
-        std::vector<OrderConfig> orders;
-    };
-
-    using Type = IngredientType;
-    using State = IngredientState;
-
-    const LevelConfig kFirstLevel{
-        "街角小店",
-        180.0f,
-        30, 2, 3.0f,
-        {
-            "##########",
-            "#I.C..H..#",
-            "#........#",
-            "#..BBBB..#",
-            "#..BBBB..#",
-            "#........#",
-            "#WS...P.O#",
-            "##########",
-        },
-        {
-            {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 90.0f, 10},
-            {Recipe("肉排", {{Type::meat, State::cooked}}), 120.0f, 20},
-            {Recipe("拼盘", {{Type::potato, State::cooked},
-                             {Type::vegetable, State::chopped}}), 180.0f, 30},
-        },
-    };
-
-    const LevelConfig kSecondLevel{
-        "繁忙餐厅",
-        150.0f,
-        50, 2, 4.0f,
-        {
-            "###########",
-            "#I...H...O#",
-            "#.........#",
-            "#.S.......#",
-            "#..BBBBB..#",
-            "#.........#",
-            "#.........#",
-            "#C...W...P#",
-            "###########",
-        },
-        {
-            {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 90.0f, 10, 0, OrderKind::rush},
-            {Recipe("肉排", {{Type::meat, State::cooked}}), 120.0f, 20},
-            {Recipe("拼盘", {{Type::potato, State::cooked},
-                             {Type::vegetable, State::chopped}}), 150.0f, 30},
-            {Recipe("肉排", {{Type::meat, State::cooked}}), 105.0f, 20, 30.0f},
-        },
-    };
-
-    // H、J 各自绑定一台炉子。订单按到达时刻升序排列。
-    const Recipe hotDuo("双烤餐", {{Type::potato, State::cooked}, {Type::meat, State::cooked}});
-    const LevelConfig kThirdLevel{
-        "双炉晚宴",
-        140.0f, 80, 3, 4.0f,
-        {
-            "############",
-            "#.H..I...J.#",
-            "#..........#",
-            "#....B.....#",
-            "#C...B....P#",
-            "#....B.....#",
-            "#....S.....#",
-            "#W........O#",
-            "############",
-        },
-        {
-            {hotDuo, 95, 40},
-            {Recipe("肉排", {{Type::meat, State::cooked}}), 65, 20, 12},
-            {hotDuo, 108, 40, 32, OrderKind::vip},
-            {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 60, 10, 55},
-        },
-    };
-
-    const LevelConfig workshop{
-        "流动厨房",
-        180, 75, 2, 5.0f,
-        {
-            "############",
-            "#I........C#",
-            "#..........#",
-            "#.BBB......#",
-            "#....H....W#",
-            "#..S.......#",
-            "#......BBB.#",
-            "#X.........#",
-            "#.....P...O#",
-            "############",
-        },
-        {
-            {Recipe("土豆泥", {{Type::potato, State::mashed}}), 100, 30, 0, OrderKind::vip},
-            {Recipe("沙拉", {{Type::vegetable, State::chopped}}), 80, 10, 0, OrderKind::rush},
-            {Recipe("肉排", {{Type::meat, State::cooked}}), 100, 20, 15},
-            {Recipe("肉排配薯泥", {{Type::meat, State::cooked},
-                                    {Type::potato, State::mashed}}), 145, 50, 35}
-        }
-    };
-
-    const LevelConfig& configFor(int n)
-    {
-        if (n == 4) return workshop;
-        return n == 3 ? kThirdLevel : (n == 2 ? kSecondLevel : kFirstLevel);
-    }
-
-}  // namespace
+#include "LevelConfig.h"
 
 KitchenMap GameManager::levelMap(int number) const
 {
@@ -171,8 +40,8 @@ void GameManager::start(int number, bool useDefault)
     playingDefaultMap = useDefault;
     target = selected.targetScore;
     remaining = selected.timeLimitSeconds;
-    shiftTime = kShiftInterval;
-    kitchen.reset(new PlayerInteraction(spawnRow, spawnCol, selected.plateCount, selected.washSeconds));
+    mechanic = LevelMechanic::create(selected.shiftInterval);
+    kitchen = std::make_unique<PlayerInteraction>(spawnRow, spawnCol, selected.plateCount, selected.washSeconds);
 
     if (coop)
     {
@@ -223,7 +92,7 @@ std::string GameManager::getGuide() const
         if (plates.getWasher().isBusy()) return "洗碗中，可先准备下一份食材";
         if (plates.getDirtyCount()) return "净盘用完了，到洗碗台按 E 开始清洗";
     }
-    if (level == 4) return "土豆切熟后压泥。取料台和切配台定时互换";
+    if (getShiftTime() > 0) return "土豆切熟后压泥。取料台和切配台定时互换";
     if (coop && layout.hasCounters()) return "共享备餐台：靠近同一格，P1 空格 / P2 回车存取食材";
     if (coop) return "共享工位和餐盘，队友可接手加工";
     if (level == 3) return "左侧切配，上方双炉，中央备餐台可左右交接，右侧装盘";
@@ -254,6 +123,7 @@ std::string GameManager::getGuide() const
 
 void GameManager::handleKey(char key)
 {
+    pendingSave = false;
     if (key == 'M')
     {
         feedback.clear();
@@ -320,16 +190,8 @@ void GameManager::update(float dt)
     const bool first = kitchen->getStove().getIsHeating();
     const bool second = kitchen->getSecondStove().getIsHeating();
     const bool washed = kitchen->update(dt);
-    if (level == 4)
-    {
-        shiftTime -= dt;
-        while (shiftTime <= 0)
-        {
-            layout.shiftStations();
-            shiftTime += kShiftInterval;
-            feedback = "取料和切配已换位，食材随台移动";
-        }
-    }
+    if (mechanic->update(layout, dt))
+        feedback = "取料和切配已换位，食材随台移动";
     // 跨越到单时刻时分段计时，避免新单被扣掉到达之前的时间。
     while (dt > 0)
     {
@@ -378,6 +240,14 @@ bool GameManager::loadMap(const std::string& data)
     return true;
 }
 
+void GameManager::finishSave(bool success)
+{
+    if (!pendingSave) return;
+    pendingSave = false;
+    if (!success) feedback = "无法写入存档，本次布局仅在当前运行期间有效";
+    else if (state == GameState::editor) feedback = "已保存到本机，第四关使用此布局";
+}
+
 void GameManager::edit(char key)
 {
     const int row = draft.rowOf(cursor);
@@ -418,7 +288,7 @@ void GameManager::edit(char key)
         }
         else
         {
-            draft = KitchenMap(workshop.layout);
+            draft = KitchenMap(configFor(4).layout);
         }
         cursor = draft.index(1, 1);
         anchor = -1;
@@ -437,7 +307,7 @@ void GameManager::edit(char key)
             return;
         }
         saved = draft;
-        feedback = "已保存到本机，第四关使用此布局";
+        pendingSave = true;
         if (key == 'Y') start(4);
     }
 }

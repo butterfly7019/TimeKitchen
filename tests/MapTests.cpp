@@ -132,6 +132,22 @@ int main(int argc, char** argv)
         press("2Y");
         CHECK(game.getState() == GameState::playing && game.getLayout().cols() == 10);
     }
+    else if (scenario == "save_retry")
+    {
+        press("L2V");
+        CHECK(game.hasPendingSave());
+        const auto layout = game.serialize();
+        game.finishSave(false);
+        CHECK(!game.hasPendingSave() && game.getFeedback().find("无法写入") != std::string::npos);
+        press("V");
+        CHECK(game.hasPendingSave() && game.serialize() == layout);
+        game.finishSave(true);
+        CHECK(!game.hasPendingSave() && game.getFeedback().find("已保存") != std::string::npos);
+        press("Y");
+        CHECK(game.getState() == GameState::playing && game.hasPendingSave());
+        game.finishSave(false);
+        CHECK(game.getFeedback().find("无法写入") != std::string::npos);
+    }
     else if (scenario == "storage")
     {
         // 旧存档迁移、无效输入不覆盖、扩图后可重新加载。
@@ -154,6 +170,21 @@ int main(int argc, char** argv)
         CHECK(!game.loadMap("#######" "#ICHPO#" "#.S...#" "#..S..#" "#..X..#" "#######"));
         CHECK(!game.loadMap("#######" "#ICHPO#" "#.....#" "#######" "#.SX..#" "#######"));
         CHECK(!game.loadMap("#######" "#ICHPO#" "#..X..#" "#.###.#" "#..S..#" "#######"));
+    }
+    else if (scenario == "shift_cycles")
+    {
+        press("E4");
+        const auto original = game.getLayout().serialize();
+        game.update(51);
+        CHECK(game.getLayout().serialize() == original && game.getShiftTime() == 24);
+        game.update(24);
+        CHECK(game.getLayout().serialize() != original && game.getShiftTime() == 25);
+        press("R");
+        CHECK(game.getLayout().serialize() == original && game.getShiftTime() == 25);
+        press("ME1");
+        const auto fixed = game.getLayout().serialize();
+        game.update(26);
+        CHECK(game.getLayout().serialize() == fixed && game.getShiftTime() == 0);
     }
     else if (scenario == "shift")
     {

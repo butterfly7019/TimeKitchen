@@ -25,7 +25,7 @@
 
 cmake_minimum_required(VERSION 3.1)
 
-set(APP_NAME TemplateCpp)
+set(APP_NAME TimeKitchen)
 
 project(${APP_NAME})
 
@@ -55,7 +55,12 @@ include_directories(
 # add cross-platforms source files and header files 
 list(APPEND GAME_SOURCE
      Classes/AppDelegate.cpp
-     Classes/HelloWorldScene.cpp
+     Classes/GameScene.cpp
+     Classes/GameRenderer.cpp
+     Classes/GameAudio.cpp
+     Classes/InputController.cpp
+     Classes/LevelConfig.cpp
+     Classes/LevelMechanic.cpp
      Classes/Ingredient.cpp
      Classes/IngredientRuleManager.cpp
      Classes/WorkStation.cpp
@@ -79,7 +84,12 @@ list(APPEND GAME_SOURCE
      )
 list(APPEND GAME_HEADER
      Classes/AppDelegate.h
-     Classes/HelloWorldScene.h
+     Classes/GameScene.h
+     Classes/GameRenderer.h
+     Classes/GameAudio.h
+     Classes/InputController.h
+     Classes/LevelConfig.h
+     Classes/LevelMechanic.h
      Classes/Ingredient.h
      Classes/IngredientRuleManager.h
      Classes/WorkStation.h
@@ -167,6 +177,7 @@ cocos_build_app(${APP_NAME}
                 DEPEND_ANDROID_LIBS "cocos2d_android"
                 )
 
+target_compile_features(${APP_NAME} PRIVATE cxx_std_14)
 if(MSVC)
     target_compile_options(${APP_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
 endif()
