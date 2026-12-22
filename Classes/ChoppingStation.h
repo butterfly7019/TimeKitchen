@@ -3,14 +3,14 @@
 
 #include "WorkStation.h"
 
-// ÇĞÅä¹¤Î»
+// åˆ‡é…å·¥ä½
 class ChoppingStation : public WorkStation
 {
 public:
-    // ¹¹Ôìº¯Êı
+    // æ„é€ å‡½æ•°
     ChoppingStation();
 
-    // Ö´ĞĞÇĞÅä²Ù×÷
+    // æ‰§è¡Œåˆ‡é…æ“ä½œ
     bool process(IngredientRuleManager& ruleManager) override;
 };
 

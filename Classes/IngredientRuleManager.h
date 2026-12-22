@@ -1,5 +1,5 @@
 #pragma once
-//判断操作是否合法
+//鍒ゆ柇鎿嶄綔鏄惁鍚堟硶
 //potato:raw->chopped->cooked
 //vegetable:raw->chopped
 //meat:raw->cooked

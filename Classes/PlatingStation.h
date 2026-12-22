@@ -3,13 +3,13 @@
 
 #include "WorkStation.h"
 
-// ×°ÅÌ¹¤Î»
+// è£…ç›˜å·¥ä½
 class PlatingStation : public WorkStation
 {
 public:
-    // ¹¹Ôìº¯Êı
+    // æ„é€ å‡½æ•°
     PlatingStation();
 
-    // ¼ì²éÊ³²ÄÊÇ·ñ·ûºÏ×°ÅÌÌõ¼ş
+    // æ£€æŸ¥é£Ÿææ˜¯å¦ç¬¦åˆè£…ç›˜æ¡ä»¶
     bool process(IngredientRuleManager& ruleManager) override;
 };

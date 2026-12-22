@@ -1,27 +1,27 @@
 
 #include "PlatingStation.h"
 
-// ¹¹Ôìº¯Êı
+// æ„é€ å‡½æ•°
 PlatingStation::PlatingStation()
     : WorkStation("Plating Station")
 {
 }
 
-// ¼ì²éÊ³²ÄÊÇ·ñ·ûºÏ×°ÅÌÌõ¼ş
+// æ£€æŸ¥é£Ÿææ˜¯å¦ç¬¦åˆè£…ç›˜æ¡ä»¶
 bool PlatingStation::process(IngredientRuleManager& ruleManager)
 {
-    // 1. ¹¤Î»Îª¿Õ£¬ÎŞ·¨×°ÅÌ
+    // 1. å·¥ä½ä¸ºç©ºï¼Œæ— æ³•è£…ç›˜
     if (isEmpty())
     {
         return false;
     }
 
-    // 2. ¼ì²éÊ³²ÄÊÇ·ñ·ûºÏ×°ÅÌÌõ¼ş
+    // 2. æ£€æŸ¥é£Ÿææ˜¯å¦ç¬¦åˆè£…ç›˜æ¡ä»¶
     if (!ruleManager.canPlate(*ingredient))
     {
         return false;
     }
 
-    // 3. Ê³²Ä·ûºÏ×°ÅÌÌõ¼ş
+    // 3. é£Ÿæç¬¦åˆè£…ç›˜æ¡ä»¶
     return true;
 }

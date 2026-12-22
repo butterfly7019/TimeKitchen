@@ -1,28 +1,28 @@
 
 #include "ChoppingStation.h"
 
-// ¹¹Ôìº¯Êı
+// æ„é€ å‡½æ•°
 ChoppingStation::ChoppingStation()
     : WorkStation("Chopping Station")
 {
 }
 
-// Ö´ĞĞÇĞÅä²Ù×÷
+// æ‰§è¡Œåˆ‡é…æ“ä½œ
 bool ChoppingStation::process(IngredientRuleManager& ruleManager)
 {
-    // 1. ÅĞ¶Ï¹¤Î»ÊÇ·ñÓĞÊ³²Ä
+    // 1. åˆ¤æ–­å·¥ä½æ˜¯å¦æœ‰é£Ÿæ
     if (isEmpty())
     {
         return false;
     }
 
-    // 2. ÅĞ¶ÏÊ³²ÄÊÇ·ñÔÊĞíÇĞÅä
+    // 2. åˆ¤æ–­é£Ÿææ˜¯å¦å…è®¸åˆ‡é…
     if (!ruleManager.canChop(*ingredient))
     {
         return false;
     }
 
-    // 3. Ö´ĞĞÇĞÅä
+    // 3. æ‰§è¡Œåˆ‡é…
     ruleManager.chop(*ingredient);
 
     return true;

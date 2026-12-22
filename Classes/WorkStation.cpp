@@ -2,39 +2,39 @@
 #include "WorkStation.h"
 #include <utility>
 
-// ¹¹Ôìº¯Êı
+// æ„é€ å‡½æ•°
 WorkStation::WorkStation(const std::string& name)
     : ingredient(nullptr), stationName(name)
 {
 }
 
-// Îö¹¹º¯Êı
+// ææ„å‡½æ•°
 WorkStation::~WorkStation()
 {
 }
 
-// ÅĞ¶Ï¹¤Î»ÊÇ·ñÎª¿Õ
+// åˆ¤æ–­å·¥ä½æ˜¯å¦ä¸ºç©º
 bool WorkStation::isEmpty() const
 {
     return ingredient == nullptr;
 }
 
-// ·ÅÈëÊ³²Ä
+// æ”¾å…¥é£Ÿæ
 bool WorkStation::putIngredient(std::unique_ptr<Ingredient>& newIngredient)
 {
-    // ¹¤Î»ÒÑ¾­ÓĞÊ³²Ä£¬»òÕß´«ÈëµÄÊ³²ÄÎª¿Õ
+    // å·¥ä½å·²ç»æœ‰é£Ÿæï¼Œæˆ–è€…ä¼ å…¥çš„é£Ÿæä¸ºç©º
     if (!isEmpty() || newIngredient == nullptr)
     {
         return false;
     }
 
-    // ×ªÒÆÊ³²ÄËùÓĞÈ¨
+    // è½¬ç§»é£Ÿææ‰€æœ‰æƒ
     ingredient = std::move(newIngredient);
 
     return true;
 }
 
-// È¡³öÊ³²Ä
+// å–å‡ºé£Ÿæ
 std::unique_ptr<Ingredient> WorkStation::takeIngredient()
 {
     if (isEmpty())
@@ -45,13 +45,13 @@ std::unique_ptr<Ingredient> WorkStation::takeIngredient()
     return std::move(ingredient);
 }
 
-// »ñÈ¡Ê³²Ä
+// è·å–é£Ÿæ
 const Ingredient* WorkStation::getIngredient() const
 {
     return ingredient.get();
 }
 
-// »ñÈ¡¹¤Î»Ãû³Æ
+// è·å–å·¥ä½åç§°
 std::string WorkStation::getName() const
 {
     return stationName;
