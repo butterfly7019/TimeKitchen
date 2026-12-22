@@ -71,7 +71,101 @@ int main(int argc, char** argv)
         CHECK(game.getState() == GameState::menu);
         return 0;
     }
-    if (scenario == "levels")
+    if (scenario == "lesson")
+    {
+        press("EU");
+        CHECK(game.inTutorial() && game.tutorialStep() == 1 && game.tutorialTarget() == 'I');
+        game.update(200);
+        CHECK(game.getRemainingTime() == 180 && game.getOrders().getExpiredCount() == 0);
+        press("WWWWA2");
+        CHECK(game.getKitchen().getPlayer().isEmpty());
+        press("1");
+        CHECK(game.tutorialStep() == 2);
+        press("DDE");
+        CHECK(game.tutorialStep() == 3);
+        press("E");
+        CHECK(game.tutorialStep() == 4);
+        press("ASSSDDDDE");
+        CHECK(game.tutorialStep() == 5);
+        press("E");
+        CHECK(game.tutorialStep() == 6);
+        press("DDE");
+        CHECK(!game.inTutorial() && game.getState() == GameState::playing);
+        CHECK(game.getOrders().getScore() == 0 && game.getStatistics().deliveries[0] == 0);
+        CHECK(game.getKitchen().getPlates().getCleanCount() == 2);
+        game.update(1);
+        CHECK(game.getRemainingTime() == 179);
+    }
+    else if (scenario == "lesson_skip")
+    {
+        press("EUWWWWA1U");
+        CHECK(!game.inTutorial() && game.getKitchen().getPlayer().isEmpty());
+        press("MEUR");
+        CHECK(!game.inTutorial() && game.getState() == GameState::playing);
+        press("MBEU");
+        CHECK(!game.inTutorial() && game.getState() == GameState::selectLevel);
+    }
+    else if (scenario == "lesson_pause")
+    {
+        press("EUWWWWA1P");
+        game.update(300);
+        press("P");
+        CHECK(game.tutorialStep() == 2 && game.getRemainingTime() == 180);
+        press("M");
+        CHECK(!game.inTutorial() && game.getState() == GameState::menu);
+    }
+    else if (scenario == "rating")
+    {
+        CHECK(GameStatistics::rating(29, 30) == 0 && GameStatistics::rating(30, 30) == 1);
+        CHECK(GameStatistics::rating(37, 30) == 1 && GameStatistics::rating(38, 30) == 2);
+        CHECK(GameStatistics::rating(44, 30) == 2 && GameStatistics::rating(45, 30) == 3);
+        CHECK(GameStatistics::rating(93, 75) == 1 && GameStatistics::rating(94, 75) == 2);
+        CHECK(GameStatistics::rating(112, 75) == 2 && GameStatistics::rating(113, 75) == 3);
+    }
+    else if (scenario == "summary")
+    {
+        press("E1WWWWA1DDEEASSSDDDDEEDDE");
+        press("WWWAAAAAAA2DDDDDE");
+        game.update(5.1f);
+        press("EDSSSAEEDDE");
+        CHECK(game.getOrders().getScore() == 35 && game.getStatistics().bestStreak == 2);
+        game.update(180);
+        CHECK(game.getState() == GameState::result && game.getStatistics().bestStreak == 2);
+        CHECK(game.getStatistics().deliveries[0] == 2 && game.getOrders().getExpiredCount() == 1);
+        press("R");
+        CHECK(game.getStatistics().bestStreak == 0 && game.getStatistics().deliveries[0] == 0);
+    }
+    else if (scenario == "three_stars")
+    {
+        // 两只盘都交付后，洗盘、煮土豆，再把切菜加入同一只盘。
+        press("E1WWWWA1DDEEASSSDDDDEEDDEWWWAAAAAAA2DDDDDE");
+        game.update(5.1f);
+        press("EDSSSAEEDDEAAAAAAAE");
+        game.update(3.1f);
+        press("WWW3DDEEDDDE");
+        game.update(5.1f);
+        press("EDSSSAEAAAAWWWA1DDEEASSSDDDDEEDDE");
+        CHECK(game.getState() == GameState::result);
+        CHECK(game.getStatistics().bestStreak == 3 && game.getStatistics().deliveries[0] == 3);
+        CHECK(GameStatistics::rating(game.getOrders().getScore(), game.getTarget()) == 3);
+    }
+    else if (scenario == "burn_count")
+    {
+        press("E1WWWWA2DDDDDE");
+        game.update(9);
+        game.update(5);
+        CHECK(game.getStatistics().burnt == 1);
+        press("R");
+        CHECK(game.getStatistics().burnt == 0);
+    }
+    else if (scenario == "coop_summary")
+    {
+        press("BE1WWWWA1DDEEASSSDDDDEEDDE");
+        CHECK(game.getStatistics().deliveries[0] == 1 && game.getStatistics().deliveries[1] == 0);
+        press("MTE1ijiiij7llffjkkkllllffllf");
+        CHECK(game.getStatistics().deliveries[1] == 1 && game.getStatistics().bestStreak == 0);
+    }
+    else if (scenario == "levels")
     {
         // 所有关卡必须可达，重开后恢复原始布局。
         for (char level : std::string("1234"))
@@ -357,6 +451,7 @@ int main(int argc, char** argv)
         CHECK(held && held->getIngredientCount() == 2);
         press("DDE");
         CHECK(game.getFeedback().find("多了切好的蔬菜") != std::string::npos);
+        CHECK(game.getOrders().getWrongCount() == 1);
         CHECK(kitchen.getPlayer().isEmpty() && held->getIngredientCount() == 0);
         CHECK(plates.getCleanCount() == 1 && plates.getDirtyCount() == 1);
         CHECK(game.getOrders().getCompletedCount() == 0);

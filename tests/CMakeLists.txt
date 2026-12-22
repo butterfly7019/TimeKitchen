@@ -30,6 +30,7 @@ if(MSVC)
     target_compile_options(map_tests PRIVATE /utf-8)
 endif()
 foreach(scenario levels delivery coop editor storage save_retry invalid shift shift_cycles
+                 lesson lesson_skip lesson_pause rating summary three_stars burn_count coop_summary
                  counter_slots counter_handoff counter_cooking counter_plate counter_reach
                  wash_cycle wash_discard wash_coop wash_wrong wash_config wash_legacy wash_timeout dish_hint prep_hint
                  special_levels special_delivery special_time
