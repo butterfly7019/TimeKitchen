@@ -156,10 +156,6 @@ elseif(APPLE)
     list(APPEND GAME_SOURCE ${common_res_files})
 endif()
 
-if(MSVC)
-    set_source_files_properties(Classes/HelloWorldScene.cpp Classes/GameManager.cpp Classes/PlayerInteraction.cpp PROPERTIES COMPILE_FLAGS "/utf-8")
-endif()
-
 # mark app complie info and libs info
 set(APP_SRC
     ${GAME_SOURCE}
@@ -170,6 +166,10 @@ cocos_build_app(${APP_NAME}
                 DEPEND_COMMON_LIBS "cocos2d"
                 DEPEND_ANDROID_LIBS "cocos2d_android"
                 )
+
+if(MSVC)
+    target_compile_options(${APP_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
+endif()
 
 if(APPLE)
     set_target_properties(${APP_NAME} PROPERTIES RESOURCE "${APP_UI_RES}")

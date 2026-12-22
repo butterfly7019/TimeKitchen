@@ -29,6 +29,7 @@
 #ifndef __AUDIO_ENGINE_INL_H_
 #define __AUDIO_ENGINE_INL_H_
 
+#include <functional>
 #include <unordered_map>
 
 #include "base/CCRef.h"
